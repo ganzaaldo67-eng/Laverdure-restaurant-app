@@ -28,11 +28,14 @@ function ProtectedRoute({ children, roles }) {
 
   if (!user) return <Navigate to="/login" replace />
 
-  if (profile && (profile.status !== 'active' || profile.role === 'pending')) {
+  // A signed-in account without a readable staff profile must not enter staff routes.
+  if (!profile) return <Navigate to="/login" replace />
+
+  if (profile.status !== 'active' || !profile.role || profile.role === 'pending') {
     return <Navigate to="/login" replace />
   }
 
-  if (roles && profile && !roles.includes(profile.role)) {
+  if (roles && !roles.includes(profile.role)) {
     return <Navigate to="/staff" replace />
   }
 
