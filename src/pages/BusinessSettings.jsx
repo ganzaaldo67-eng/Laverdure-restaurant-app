@@ -11,7 +11,7 @@ const initialForm = {
 }
 
 export default function BusinessSettings() {
-  const { businesses, currentBusiness, businessId, refreshBusinesses } = useBusiness()
+  const { businesses, currentBusiness, businessId, refreshBusinesses, switchBusiness } = useBusiness()
   const [form, setForm] = useState(initialForm)
   const [branding, setBranding] = useState(null)
   const [domain, setDomain] = useState('')
@@ -35,7 +35,8 @@ export default function BusinessSettings() {
       })
       if (rpcError) throw rpcError
       await refreshBusinesses()
-      setNotice('Business created with a 14-day trial. You can now switch to it from the business selector.')
+      await switchBusiness(data)
+      setNotice('Business created with a 14-day trial. You are now switched into its workspace.')
       setForm(initialForm)
     } catch (err) {
       setError(err.message || 'Could not create business.')
