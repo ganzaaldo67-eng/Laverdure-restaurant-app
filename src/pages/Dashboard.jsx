@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { useBusiness } from '../context/BusinessContext'
 
 export default function Dashboard() {
   const [stats, setStats] = useState({
@@ -12,30 +13,34 @@ export default function Dashboard() {
   })
   const [recent, setRecent] = useState([])
   const [loading, setLoading] = useState(true)
+  const { businessId } = useBusiness()
 
   useEffect(() => {
+    if (!businessId) { setLoading(false); return }
     loadData()
     const channel = supabase
       .channel('dashboard-orders')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () =>
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `business_id=eq.${businessId}` }, () =>
         loadData()
       )
       .subscribe()
     return () => supabase.removeChannel(channel)
-  }, [])
+  }, [businessId])
 
   async function loadData() {
+    if (!businessId) return
     try {
       const today = new Date()
       today.setHours(0, 0, 0, 0)
 
       const [ordersRes, menuRes, stockRes] = await Promise.all([
-        supabase.from('orders').select('*').order('created_at', { ascending: false }),
-        supabase.from('menu_items').select('id', { count: 'exact', head: true }),
+        supabase.from('orders').select('*').eq('business_id', businessId).order('created_at', { ascending: false }),
+        supabase.from('menu_items').select('id', { count: 'exact', head: true }).eq('business_id', businessId),
         supabase
           .from('menu_items')
           .select('stock_qty, low_stock_threshold, track_stock')
-          .eq('track_stock', true),
+          .eq('track_stock', true)
+          .eq('business_id', businessId),
       ])
 
       const orders = ordersRes.data || []
