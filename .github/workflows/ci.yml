@@ -25,6 +25,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Validate PWA manifest and cache rules
+        run: npm run check:pwa
+
       - name: Build
         run: npm run build
         env:
