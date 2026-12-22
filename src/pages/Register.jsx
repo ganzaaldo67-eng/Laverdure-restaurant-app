@@ -86,11 +86,11 @@ export default function Register() {
       full_name, phone, email, password, emergency_name, emergency_phone,
     } = form
 
-    if (!full_name.trim() || !phone.trim() || !email.trim() || !password) {
+    if (!full_name.trim() || !phone.trim() || (!isCompleting && (!email.trim() || !password))) {
       alert('Please fill name, phone, email and password')
       return
     }
-    if (password.length < 6) {
+    if (!isCompleting && password.length < 6) {
       alert('Password must be at least 6 characters')
       return
     }
@@ -215,6 +215,8 @@ export default function Register() {
           Email * (used to login)
           <input
             type="email"
+            required
+            disabled={isCompleting}
             className="mt-1 w-full px-3 py-2 rounded-lg bg-zinc-800 border border-zinc-700"
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -225,6 +227,8 @@ export default function Register() {
           Password *
           <input
             type="password"
+            required={!isCompleting}
+            disabled={isCompleting}
             className="mt-1 w-full px-3 py-2 rounded-lg bg-zinc-800 border border-zinc-700"
             value={form.password}
             onChange={(e) => setForm({ ...form, password: e.target.value })}
