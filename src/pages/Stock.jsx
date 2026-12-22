@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { useBusiness } from '../context/BusinessContext'
 
 export default function Stock() {
   const [items, setItems] = useState([])
@@ -8,17 +9,21 @@ export default function Stock() {
   const [savingId, setSavingId] = useState(null)
   const [filter, setFilter] = useState('tracked')
   const [movementSearch, setMovementSearch] = useState('')
+  const { businessId } = useBusiness()
 
   useEffect(() => {
-    load()
-  }, [])
+    if (businessId) load()
+    else setLoading(false)
+  }, [businessId])
 
   async function load() {
+    if (!businessId) return
     setLoading(true)
 
     const { data, error } = await supabase
       .from('menu_items')
       .select('*')
+      .eq('business_id', businessId)
       .order('category')
       .order('name')
 
@@ -29,6 +34,7 @@ export default function Stock() {
     const { data: moves } = await supabase
       .from('stock_movements')
       .select('*, profiles:created_by (full_name, email)')
+      .eq('business_id', businessId)
       .order('created_at', { ascending: false })
       .limit(50)
 
@@ -52,7 +58,7 @@ export default function Stock() {
       const otherPatch = { ...patch }
       delete otherPatch.stock_qty
       if (Object.keys(otherPatch).length > 0) {
-        const { error } = await supabase.from('menu_items').update(otherPatch).eq('id', id)
+        const { error } = await supabase.from('menu_items').update(otherPatch).eq('id', id).eq('business_id', businessId)
         if (error) throw error
       }
 
@@ -64,6 +70,7 @@ export default function Stock() {
         const { data: moves, error: movesError } = await supabase
           .from('stock_movements')
           .select('*, profiles:created_by (full_name, email)')
+          .eq('business_id', businessId)
           .order('created_at', { ascending: false })
           .limit(50)
         if (movesError) throw movesError

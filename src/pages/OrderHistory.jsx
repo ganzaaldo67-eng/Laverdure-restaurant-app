@@ -1,17 +1,21 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { useBusiness } from '../context/BusinessContext'
 
 export default function OrderHistory() {
   const [orders, setOrders] = useState([])
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
+  const { businessId } = useBusiness()
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { if (businessId) load(); else setLoading(false) }, [businessId])
 
   async function load() {
+    if (!businessId) return
     const { data } = await supabase
       .from('orders')
       .select(`*, order_items (*)`)
+      .eq('business_id', businessId)
       .eq('status', 'paid')
       .order('completed_at', { ascending: false })
     setOrders(data || [])

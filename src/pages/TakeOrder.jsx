@@ -3,9 +3,11 @@ import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { validateStock, reduceStock } from '../lib/stock'
+import { useBusiness } from '../context/BusinessContext'
 
 export default function TakeOrder() {
   const { user } = useAuth()
+  const { businessId } = useBusiness()
   const [searchParams] = useSearchParams()
   const [menu, setMenu] = useState([])
   const [cart, setCart] = useState([])
@@ -18,18 +20,21 @@ export default function TakeOrder() {
   const [openOrder, setOpenOrder] = useState(null)
 
   useEffect(() => {
+    if (!businessId) { setLoading(false); return }
     supabase
       .from('menu_items')
-      .select('*')
+.select('*')
+      .eq('business_id', businessId)
       .order('category')
       .order('name')
       .then(({ data }) => {
         setMenu(data || [])
         setLoading(false)
       })
-  }, [])
+  }, [businessId])
 
   useEffect(() => {
+    if (!businessId) return
     const tableNum = parseInt(table)
     if (!tableNum || tableNum < 1) {
       setOpenOrder(null)
@@ -41,6 +46,8 @@ export default function TakeOrder() {
       const { data } = await supabase
         .from('orders')
         .select('id, total, status, customer_name, notes, order_items(name, quantity)')
+        .eq('business_id', businessId)
+        .eq('business_id', businessId)
         .eq('table_number', tableNum)
         .neq('status', 'paid')
         .order('created_at', { ascending: false })
@@ -57,7 +64,7 @@ export default function TakeOrder() {
     return () => {
       cancelled = true
     }
-  }, [table])
+  }, [table, businessId])
 
   function addToCart(item) {
     if (item.track_stock && (item.stock_qty ?? 0) <= 0) return
@@ -151,12 +158,14 @@ export default function TakeOrder() {
             updated_at: new Date().toISOString(),
           })
           .eq('id', orderId)
+          .eq('business_id', businessId)
 
         if (updateError) throw updateError
       } else {
         const { data: order, error } = await supabase
           .from('orders')
           .insert({
+            business_id: businessId,
             table_number: tableNum,
             customer_name: customer.trim() || 'Guest',
             notes: notes.trim() || null,
@@ -173,6 +182,7 @@ export default function TakeOrder() {
       }
 
       const items = cart.map((c) => ({
+        business_id: businessId,
         order_id: orderId,
         menu_item_id: c.id,
         name: c.name,
@@ -198,7 +208,8 @@ export default function TakeOrder() {
       // refresh menu stock numbers
       const { data: fresh } = await supabase
         .from('menu_items')
-        .select('*')
+.select('*')
+        .eq('business_id', businessId)
         .order('category')
         .order('name')
       setMenu(fresh || [])

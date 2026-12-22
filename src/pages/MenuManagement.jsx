@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { useBusiness } from '../context/BusinessContext'
 
 export default function MenuManagement() {
   const [menu, setMenu] = useState([])
@@ -14,15 +15,19 @@ export default function MenuManagement() {
     description: ''
   })
   const [uploading, setUploading] = useState(false)
+  const { businessId } = useBusiness()
 
   useEffect(() => {
-    loadMenu()
-  }, [])
+    if (businessId) loadMenu()
+    else setLoading(false)
+  }, [businessId])
 
   async function loadMenu() {
+    if (!businessId) return
     const { data } = await supabase
       .from('menu_items')
       .select('*')
+      .eq('business_id', businessId)
       .order('category')
       .order('name')
     setMenu(data || [])
@@ -60,7 +65,7 @@ export default function MenuManagement() {
     setUploading(true)
     try {
       const ext = file.name.split('.').pop()
-      const fileName = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`
+      const fileName = `${businessId}/${Date.now()}-${crypto.randomUUID()}.${ext}`
 
       const { error: uploadError } = await supabase.storage
         .from('menu-images')
@@ -95,13 +100,14 @@ export default function MenuManagement() {
     if (modal === 'add') {
       const { error } = await supabase
         .from('menu_items')
-        .insert({ name, price, category, image_url, description })
+        .insert({ business_id: businessId, name, price, category, image_url, description })
       if (error) return alert(error.message)
     } else {
       const { error } = await supabase
         .from('menu_items')
         .update({ name, price, category, image_url, description })
         .eq('id', modal.id)
+        .eq('business_id', businessId)
       if (error) return alert(error.message)
     }
 
@@ -111,7 +117,7 @@ export default function MenuManagement() {
 
   async function remove(id) {
     if (!confirm('Delete this dish?')) return
-    const { error } = await supabase.from('menu_items').delete().eq('id', id)
+    const { error } = await supabase.from('menu_items').delete().eq('id', id).eq('business_id', businessId)
     if (error) alert(error.message)
     else loadMenu()
   }
