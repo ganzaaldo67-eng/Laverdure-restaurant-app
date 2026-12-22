@@ -44,7 +44,6 @@ export default function Team() {
       .from('business_memberships')
       .select('user_id, role, status')
       .eq('business_id', businessId)
-      .eq('status', 'active')
     if (membershipError) { alert(membershipError.message); setLoading(false); return }
     const memberIds = (memberships || []).map((membership) => membership.user_id)
     const { data, error } = memberIds.length
@@ -67,9 +66,23 @@ export default function Team() {
   }
 
   async function updateStaff(id, patch) {
-    const { error } = await supabase.from('profiles').update(patch).eq('id', id)
-    if (error) alert(error.message)
-    else load()
+    const profilePatch = { ...patch }
+    const membershipRole = profilePatch.membership_role
+    const membershipStatus = profilePatch.membership_status
+    delete profilePatch.membership_role
+    delete profilePatch.membership_status
+    if (membershipRole !== undefined || membershipStatus !== undefined) {
+      const { error } = await supabase.rpc('update_business_member', {
+        p_business_id: businessId, p_user_id: id,
+        p_role: membershipRole ?? null, p_status: membershipStatus ?? null,
+      })
+      if (error) { alert(error.message); return }
+    }
+    if (Object.keys(profilePatch).length) {
+      const { error } = await supabase.from('profiles').update(profilePatch).eq('id', id)
+      if (error) { alert(error.message); return }
+    }
+    load()
   }
 
   async function sendInvite(event) {
@@ -91,7 +104,7 @@ export default function Team() {
 
   const filtered = staff.filter((s) => {
     if (filter === 'all') return true
-    if (filter === 'pending') return s.status === 'pending' || s.role === 'pending'
+    if (filter === 'pending') return s.status === 'invited' || s.status === 'pending' || s.role === 'pending'
     if (filter === 'active') return s.status === 'active'
     return true
   })
@@ -157,10 +170,10 @@ export default function Team() {
                   </div>
                   <div className="mt-2 flex flex-wrap gap-2 text-[10px]">
                     <span className="px-2 py-0.5 rounded-full bg-zinc-800 capitalize">
-                      role: {(s.role || '').replaceAll('_', ' ')}
+                      staff role: {(s.role || '').replaceAll('_', ' ')}
                     </span>
                     <span className="px-2 py-0.5 rounded-full bg-zinc-800 capitalize">
-                      status: {s.status}
+                      membership: {s.membership_role} · {s.status}
                     </span>
                   </div>
                 </div>
@@ -183,10 +196,10 @@ export default function Team() {
                   Set role
                   <select
                     className="mt-1 block px-3 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-sm"
-                    value={s.role || 'pending'}
-                    onChange={(e) => updateStaff(s.id, { role: e.target.value })}
+                    value={s.membership_role || 'staff'}
+                    onChange={(e) => updateStaff(s.id, { membership_role: e.target.value })}
                   >
-                    {ROLES.map((r) => (
+                    {['staff', 'manager'].map((r) => (
                       <option key={r} value={r}>
                         {r.replaceAll('_', ' ')}
                       </option>
@@ -196,10 +209,7 @@ export default function Team() {
 
                 <button
                   onClick={() =>
-                    updateStaff(s.id, {
-                      status: 'active',
-                      role: s.role === 'pending' ? 'waiter' : s.role,
-                    })
+                    updateStaff(s.id, { membership_status: 'active' })
                   }
                   className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition"
                 >
@@ -207,7 +217,7 @@ export default function Team() {
                 </button>
 
                 <button
-                  onClick={() => updateStaff(s.id, { status: 'disabled' })}
+                  onClick={() => updateStaff(s.id, { membership_status: 'suspended' })}
                   className="px-3 py-2 rounded-lg border border-zinc-700 text-sm hover:border-zinc-500"
                 >
                   Disable
