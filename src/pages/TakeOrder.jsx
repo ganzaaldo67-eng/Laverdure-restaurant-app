@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
+import { validateStock, reduceStock } from '../lib/stock'
 
 export default function TakeOrder() {
   const { user } = useAuth()
@@ -15,7 +16,6 @@ export default function TakeOrder() {
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [openOrder, setOpenOrder] = useState(null)
-  const requestRef = useRef(null)
 
   useEffect(() => {
     supabase
@@ -43,7 +43,6 @@ export default function TakeOrder() {
         .select('id, total, status, customer_name, notes, order_items(name, quantity)')
         .eq('table_number', tableNum)
         .neq('status', 'paid')
-        .neq('status', 'cancelled')
         .order('created_at', { ascending: false })
         .limit(1)
 
@@ -99,9 +98,12 @@ export default function TakeOrder() {
   const filtered = menu.filter(
     (m) =>
       m.name.toLowerCase().includes(search.toLowerCase()) ||
-      m.category.toLowerCase().  async function placeOrder() {
-    const tableNum = Number.parseInt(table, 10)
-    if (!Number.isInteger(tableNum) || tableNum < 1) {
+      m.category.toLowerCase().includes(search.toLowerCase())
+  )
+
+  async function placeOrder() {
+    const tableNum = parseInt(table)
+    if (!tableNum || tableNum < 1) {
       alert('Enter table number')
       return
     }
@@ -112,38 +114,88 @@ export default function TakeOrder() {
 
     setSubmitting(true)
     try {
-      const payload = {
-        table: tableNum,
-        customer: customer.trim() || 'Guest',
-        notes: notes.trim(),
-        orderId: openOrder?.id || null,
-        items: cart.map((item) => ({ menu_item_id: item.id, quantity: Number(item.quantity) })),
-      }
-      const signature = JSON.stringify(payload)
-      if (!requestRef.current || requestRef.current.signature !== signature) {
-        requestRef.current = { signature, key: crypto.randomUUID() }
+      const stockCheck = await validateStock(cart)
+      if (!stockCheck.ok) {
+        alert(stockCheck.message)
+        setSubmitting(false)
+        return
       }
 
-      const { data, error } = await supabase.rpc('submit_order', {
-        p_request_key: requestRef.current.key,
-        p_table_number: tableNum,
-        p_customer_name: payload.customer,
-        p_notes: payload.notes,
-        p_items: payload.items,
-        p_source: 'staff',
-        p_order_id: payload.orderId,
-      })
-      if (error) throw error
+      const { data: existingOrders, error: findError } = await supabase
+        .from('orders')
+        .select('id, total, notes')
+        .eq('table_number', tableNum)
+        .neq('status', 'paid')
+        .order('created_at', { ascending: false })
+        .limit(1)
+
+      if (findError) throw findError
+
+      let orderId
+      let newTotal = total
+      const hadExisting = existingOrders && existingOrders.length > 0
+
+      if (hadExisting) {
+        orderId = existingOrders[0].id
+        newTotal = Number(existingOrders[0].total) + total
+
+        const mergedNotes = notes.trim()
+          ? `${existingOrders[0].notes || ''}${existingOrders[0].notes ? ' | ' : ''}${notes.trim()}`
+          : existingOrders[0].notes
+
+        const { error: updateError } = await supabase
+          .from('orders')
+          .update({
+            total: newTotal,
+            notes: mergedNotes,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', orderId)
+
+        if (updateError) throw updateError
+      } else {
+        const { data: order, error } = await supabase
+          .from('orders')
+          .insert({
+            table_number: tableNum,
+            customer_name: customer.trim() || 'Guest',
+            notes: notes.trim() || null,
+            total,
+            status: 'pending',
+            source: 'staff',
+            created_by: user?.id,
+          })
+          .select()
+          .single()
+
+        if (error) throw error
+        orderId = order.id
+      }
+
+      const items = cart.map((c) => ({
+        order_id: orderId,
+        menu_item_id: c.id,
+        name: c.name,
+        price: c.price,
+        quantity: c.quantity,
+      }))
+
+      const { error: itemsError } = await supabase.from('order_items').insert(items)
+      if (itemsError) throw itemsError
+
+      await reduceStock(cart, orderId)
 
       setCart([])
       setNotes('')
-      requestRef.current = null
       alert(
-        payload.orderId
-          ? `Items added to Table ${tableNum}'s existing order. New total: RWF ${Number(data?.total || 0).toLocaleString()}`
+        hadExisting
+          ? `Items added to Table ${tableNum}'s existing order`
           : `New order created for Table ${tableNum}`
       )
 
+      setOpenOrder((prev) => (prev ? { ...prev, total: newTotal } : prev))
+
+      // refresh menu stock numbers
       const { data: fresh } = await supabase
         .from('menu_items')
         .select('*')
@@ -151,12 +203,9 @@ export default function TakeOrder() {
         .order('name')
       setMenu(fresh || [])
     } catch (err) {
-      alert(err.message || 'Could not submit the order. Please retry.')
+      alert(err.message)
     } finally {
       setSubmitting(false)
-    }
-  }
-     setSubmitting(false)
     }
   }
 
