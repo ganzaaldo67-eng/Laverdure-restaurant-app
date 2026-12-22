@@ -63,6 +63,10 @@ create policy "Anyone can read available menu"
 on public.menu_items for select to anon, authenticated
 using (available = true);
 
+create policy "Active staff can read all menu items"
+on public.menu_items for select to authenticated
+using ((select private.is_active_staff()));
+
 create policy "Managers insert menu items"
 on public.menu_items for insert to authenticated
 with check ((select private.is_admin_or_manager()));
