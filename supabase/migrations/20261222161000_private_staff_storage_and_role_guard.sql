@@ -32,7 +32,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select exists (
     select 1 from public.profiles p
     where p.id = (select auth.uid())
@@ -48,7 +48,7 @@ revoke all on function private.is_active_staff() from public, anon;
 grant execute on function private.is_active_staff() to authenticated;
 
 -- Remove legacy menu policies, including anonymous stock updates.
-do $
+do $$
 declare r record;
 begin
   for r in
@@ -57,7 +57,7 @@ begin
   loop
     execute format('drop policy %I on public.menu_items', r.policyname);
   end loop;
-end $;
+end $$;
 
 create policy "Anyone can read available menu"
 on public.menu_items for select to anon, authenticated
@@ -77,7 +77,7 @@ on public.menu_items for delete to authenticated
 using ((select private.is_admin_or_manager()));
 
 -- Stock movement records are readable by active staff; direct client inserts are disabled.
-do $
+do $$
 declare r record;
 begin
   for r in
@@ -86,7 +86,7 @@ begin
   loop
     execute format('drop policy %I on public.stock_movements', r.policyname);
   end loop;
-end $;
+end $$;
 
 create policy "Active staff read stock movements"
 on public.stock_movements for select to authenticated
@@ -102,7 +102,7 @@ returns integer
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_item public.menu_items%rowtype;
   v_change integer;
