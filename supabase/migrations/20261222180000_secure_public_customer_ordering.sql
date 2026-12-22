@@ -50,7 +50,8 @@ begin
   if p_table_number is null or p_table_number < 1 then
     raise exception 'A valid table number is required';
   end if;
-  if jsonb_typeof(p_items) <> 'array'
+  if p_items is null
+     or jsonb_typeof(p_items) is distinct from 'array'
      or jsonb_array_length(p_items) < 1
      or jsonb_array_length(p_items) > 40 then
     raise exception 'Order must contain between 1 and 40 item lines';
