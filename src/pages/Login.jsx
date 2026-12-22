@@ -32,10 +32,15 @@ export default function Login() {
 
       if (!profile) throw new Error('Your staff profile could not be found. Contact an administrator.')
 
-      if (profile.status !== 'active' || profile.role === 'pending') {
+      if (profile.status === 'pending' || profile.role === 'pending') {
         // Keep the verified session so pending staff can securely upload documents.
         navigate('/register?complete=1')
         return
+      }
+
+      if (profile.status !== 'active' || !profile.role) {
+        await supabase.auth.signOut()
+        throw new Error('Your account is not active. Please contact an administrator.')
       }
 
       navigate('/staff')
