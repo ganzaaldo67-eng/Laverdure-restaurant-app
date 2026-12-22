@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { validateStock, reduceStock } from '../lib/stock'
 
 const MENU_TYPES = {
   restaurant: {
@@ -38,6 +37,7 @@ export default function CustomerOrder() {
   const [showCart, setShowCart] = useState(false)
   const [orderTotal, setOrderTotal] = useState(0)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const requestRef = useRef(null)
 
   useEffect(() => {
     loadMenu()
@@ -135,8 +135,8 @@ export default function CustomerOrder() {
   }
 
   async function placeOrder() {
-    const table = parseInt(tableNumber)
-    if (!table || table < 1) {
+    const table = Number.parseInt(tableNumber, 10)
+    if (!Number.isInteger(table) || table < 1) {
       alert('Please enter a valid table number')
       return
     }
@@ -147,84 +147,38 @@ export default function CustomerOrder() {
 
     setSubmitting(true)
     try {
-      // Check stock before placing
-      const stockCheck = await validateStock(cart)
-      if (!stockCheck.ok) {
-        alert(stockCheck.message)
-        setSubmitting(false)
-        return
+      const payload = {
+        table,
+        customer: customerName.trim() || 'Guest',
+        notes: notes.trim(),
+        items: cart.map((item) => ({ menu_item_id: item.id, quantity: Number(item.quantity) })),
+      }
+      const signature = JSON.stringify(payload)
+      if (!requestRef.current || requestRef.current.signature !== signature) {
+        requestRef.current = { signature, key: crypto.randomUUID() }
       }
 
-      const { data: existingOrders, error: findError } = await supabase
-        .from('orders')
-        .select('id, total, notes')
-        .eq('table_number', table)
-        .neq('status', 'paid')
-        .order('created_at', { ascending: false })
-        .limit(1)
+      // One database transaction creates the order, prices lines from the live
+      // menu, checks stock, deducts stock and records the idempotency key.
+      const { data, error } = await supabase.rpc('submit_order', {
+        p_request_key: requestRef.current.key,
+        p_table_number: table,
+        p_customer_name: payload.customer,
+        p_notes: payload.notes,
+        p_items: payload.items,
+        p_source: 'customer',
+        p_order_id: null,
+      })
+      if (error) throw error
 
-      if (findError) throw findError
-
-      let orderId
-      let newTotal = total
-
-      if (existingOrders && existingOrders.length > 0) {
-        orderId = existingOrders[0].id
-        newTotal = Number(existingOrders[0].total) + total
-
-        const mergedNotes = notes.trim()
-          ? `${existingOrders[0].notes || ''}${existingOrders[0].notes ? ' | ' : ''}${notes.trim()}`
-          : existingOrders[0].notes
-
-        const { error: updateError } = await supabase
-          .from('orders')
-          .update({
-            total: newTotal,
-            notes: mergedNotes,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', orderId)
-
-        if (updateError) throw updateError
-      } else {
-        const { data: order, error: orderError } = await supabase
-          .from('orders')
-          .insert({
-            table_number: table,
-            customer_name: customerName.trim() || 'Guest',
-            notes: notes.trim() || null,
-            total,
-            status: 'pending',
-            source: 'customer',
-          })
-          .select()
-          .single()
-
-        if (orderError) throw orderError
-        orderId = order.id
-      }
-
-      const items = cart.map((c) => ({
-        order_id: orderId,
-        menu_item_id: c.id,
-        name: c.name,
-        price: c.price,
-        quantity: c.quantity,
-      }))
-
-      const { error: itemsError } = await supabase.from('order_items').insert(items)
-      if (itemsError) throw itemsError
-
-      // Reduce stock after successful order
-      await reduceStock(cart, orderId)
-
-      setOrderTotal(newTotal)
+      setOrderTotal(Number(data?.total || 0))
       setSuccess(true)
       setCart([])
       setNotes('')
-      loadMenu() // refresh stock numbers
+      requestRef.current = null
+      await loadMenu()
     } catch (err) {
-      alert('Failed to place order: ' + err.message)
+      alert('Failed to place order: ' + (err.message || 'Please try again.'))
     } finally {
       setSubmitting(false)
       setShowCart(false)
