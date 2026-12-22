@@ -1,5 +1,5 @@
 const CACHE_NAME = 'laverdure-shell-v1'
-const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icons/laverdure.svg']
+const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icons/laverdure.svg', '/icons/laverdure-192.svg', '/icons/laverdure-512.svg']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
