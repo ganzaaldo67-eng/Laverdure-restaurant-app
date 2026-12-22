@@ -90,7 +90,12 @@ declare
   v_name text;
   v_restored integer := 0;
 begin
-  if auth.uid() is null or not public.is_admin_or_manager() then
+  if auth.uid() is null or not exists (
+    select 1 from public.profiles p
+    where p.id = auth.uid()
+      and p.role in ('admin', 'manager', 'operations_manager')
+      and p.status = 'active'
+  ) then
     raise exception 'Only an administrator or manager can restore order stock';
   end if;
 
