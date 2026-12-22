@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { validateStock, reduceStock } from '../lib/stock'
 
 const MENU_TYPES = {
   restaurant: {
@@ -24,9 +23,12 @@ const C = {
 }
 
 export default function CustomerOrder() {
+  const { table } = useParams()
+  const businessSlug = new URLSearchParams(window.location.search).get('business') || 'la-verdure'
+  const [business, setBusiness] = useState(null)
   const [menu, setMenu] = useState([])
   const [cart, setCart] = useState([])
-  const [tableNumber, setTableNumber] = useState('')
+  const [tableNumber, setTableNumber] = useState(table || '')
   const [customerName, setCustomerName] = useState('')
   const [notes, setNotes] = useState('')
   const [search, setSearch] = useState('')
@@ -41,22 +43,34 @@ export default function CustomerOrder() {
 
   useEffect(() => {
     loadMenu()
-  }, [])
+  }, [businessSlug])
 
   async function loadMenu() {
-    const { data, error } = await supabase
-      .from('menu_items')
-      .select('*')
-      .order('category')
-      .order('name')
+    setLoading(true)
+    try {
+      const { data: businessData, error: businessError } = await supabase
+        .rpc('get_public_business', { p_slug: businessSlug })
+        .single()
+      if (businessError) throw businessError
+      if (!businessData) throw new Error('This restaurant is unavailable.')
+      setBusiness(businessData)
 
-    if (error) {
-      console.error(error)
-      alert('Error loading menu: ' + error.message)
-    } else {
+      const { data, error } = await supabase
+        .from('menu_items')
+        .select('*')
+        .eq('business_id', businessData.id)
+        .eq('available', true)
+        .order('category')
+        .order('name')
+      if (error) throw error
       setMenu(data || [])
+    } catch (error) {
+      console.error('Unable to load restaurant menu:', error)
+      setMenu([])
+      alert('Unable to load this restaurant: ' + error.message)
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   function addToCart(item) {
@@ -135,94 +149,41 @@ export default function CustomerOrder() {
   }
 
   async function placeOrder() {
-    const table = parseInt(tableNumber)
-    if (!table || table < 1) {
+    const table = Number.parseInt(tableNumber, 10)
+    if (!Number.isInteger(table) || table < 1) {
       alert('Please enter a valid table number')
       return
     }
-    if (cart.length === 0) {
+    if (!cart.length) {
       alert('Add some items first')
+      return
+    }
+    if (!business?.id) {
+      alert('Restaurant details are still loading. Please try again.')
       return
     }
 
     setSubmitting(true)
     try {
-      // Check stock before placing
-      const stockCheck = await validateStock(cart)
-      if (!stockCheck.ok) {
-        alert(stockCheck.message)
-        setSubmitting(false)
-        return
-      }
+      // The database validates tenant ownership, availability, stock and prices
+      // and creates the order, order lines and stock ledger in one transaction.
+      const { data, error } = await supabase.rpc('place_customer_order', {
+        p_business_slug: businessSlug,
+        p_table_number: table,
+        p_customer_name: customerName,
+        p_notes: notes,
+        p_items: cart.map((item) => ({
+          menu_item_id: item.id,
+          quantity: Number(item.quantity),
+        })),
+      })
+      if (error) throw error
 
-      const { data: existingOrders, error: findError } = await supabase
-        .from('orders')
-        .select('id, total, notes')
-        .eq('table_number', table)
-        .neq('status', 'paid')
-        .order('created_at', { ascending: false })
-        .limit(1)
-
-      if (findError) throw findError
-
-      let orderId
-      let newTotal = total
-
-      if (existingOrders && existingOrders.length > 0) {
-        orderId = existingOrders[0].id
-        newTotal = Number(existingOrders[0].total) + total
-
-        const mergedNotes = notes.trim()
-          ? `${existingOrders[0].notes || ''}${existingOrders[0].notes ? ' | ' : ''}${notes.trim()}`
-          : existingOrders[0].notes
-
-        const { error: updateError } = await supabase
-          .from('orders')
-          .update({
-            total: newTotal,
-            notes: mergedNotes,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', orderId)
-
-        if (updateError) throw updateError
-      } else {
-        const { data: order, error: orderError } = await supabase
-          .from('orders')
-          .insert({
-            table_number: table,
-            customer_name: customerName.trim() || 'Guest',
-            notes: notes.trim() || null,
-            total,
-            status: 'pending',
-            source: 'customer',
-          })
-          .select()
-          .single()
-
-        if (orderError) throw orderError
-        orderId = order.id
-      }
-
-      const items = cart.map((c) => ({
-        order_id: orderId,
-        menu_item_id: c.id,
-        name: c.name,
-        price: c.price,
-        quantity: c.quantity,
-      }))
-
-      const { error: itemsError } = await supabase.from('order_items').insert(items)
-      if (itemsError) throw itemsError
-
-      // Reduce stock after successful order
-      await reduceStock(cart, orderId)
-
-      setOrderTotal(newTotal)
+      setOrderTotal(Number(data.total))
       setSuccess(true)
       setCart([])
       setNotes('')
-      loadMenu() // refresh stock numbers
+      await loadMenu()
     } catch (err) {
       alert('Failed to place order: ' + err.message)
     } finally {
@@ -268,7 +229,7 @@ export default function CustomerOrder() {
           >
             🌿
           </div>
-          <div className="font-bold">LA VERDURE</div>
+          <div className="font-bold">{business?.name || 'LA VERDURE'}</div>
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -306,7 +267,7 @@ export default function CustomerOrder() {
               🌿
             </div>
             <div>
-              <div className="font-bold text-lg leading-tight">LA VERDURE</div>
+              <div className="font-bold text-lg leading-tight">{business?.name || 'LA VERDURE'}</div>
               <div className="text-xs" style={{ color: C.gold }}>Vacation Resort</div>
             </div>
           </div>
@@ -329,7 +290,7 @@ export default function CustomerOrder() {
         </nav>
 
         <div className="p-4 text-xs border-t" style={{ borderColor: '#0A3327', color: '#7A9A8C' }}>
-          © 2025 LA VERDURE<br />Vacation Resort
+          © 2025 {business?.name || 'LA VERDURE'}<br />Vacation Resort
         </div>
       </aside>
 
