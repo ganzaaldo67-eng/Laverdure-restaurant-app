@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 
@@ -17,6 +17,34 @@ export default function Register() {
   const [idPreview, setIdPreview] = useState('')
   const [photoPreview, setPhotoPreview] = useState('')
   const [loading, setLoading] = useState(false)
+  const [isCompleting, setIsCompleting] = useState(() => new URLSearchParams(window.location.search).get('complete') === '1')
+
+  useEffect(() => {
+    let active = true
+    async function loadPendingAccount() {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user || !active) return
+      const { data: profile, error } = await supabase
+        .from('profiles')
+        .select('id, full_name, phone, email, emergency_name, emergency_phone, role, status')
+        .eq('id', user.id)
+        .maybeSingle()
+      if (!active || error || !profile) return
+      if (profile.status === 'pending' || profile.role === 'pending') {
+        setIsCompleting(true)
+        setForm((current) => ({
+          ...current,
+          full_name: profile.full_name || current.full_name,
+          phone: profile.phone || current.phone,
+          email: profile.email || user.email || current.email,
+          emergency_name: profile.emergency_name || current.emergency_name,
+          emergency_phone: profile.emergency_phone || current.emergency_phone,
+        }))
+      }
+    }
+    loadPendingAccount()
+    return () => { active = false }
+  }, [])
 
   function onFile(e, type) {
     const file = e.target.files?.[0]
@@ -41,12 +69,15 @@ export default function Register() {
 
   async function uploadFile(bucket, userId, file, prefix) {
     const ext = file.name.split('.').pop() || 'jpg'
-    const path = `${userId}/${prefix}-${Date.now()}.${ext}`
-    const { error } = await supabase.storage.from(bucket).upload(path, file, { upsert: true })
+    const safeExt = /^[a-z0-9]{1,8}$/i.test(ext) ? ext.toLowerCase() : 'jpg'
+    const path = `${userId}/${prefix}-${crypto.randomUUID()}.${safeExt}`
+    const { error } = await supabase.storage.from(bucket).upload(path, file, {
+      upsert: false,
+      contentType: file.type,
+    })
     if (error) throw error
-    const { data } = supabase.storage.from(bucket).getPublicUrl(path)
-    // private bucket: store path; for viewing use signed URL later
-    return data?.publicUrl || path
+    // Store the private object path, never a public URL.
+    return path
   }
 
   async function handleSubmit(e) {
@@ -55,16 +86,20 @@ export default function Register() {
       full_name, phone, email, password, emergency_name, emergency_phone,
     } = form
 
-    if (!full_name.trim() || !phone.trim() || !email.trim() || !password) {
+    if (!full_name.trim() || !phone.trim() || (!isCompleting && (!email.trim() || !password))) {
       alert('Please fill name, phone, email and password')
       return
     }
-    if (password.length < 6) {
+    if (!isCompleting && password.length < 6) {
       alert('Password must be at least 6 characters')
       return
     }
-    if (!idCard || !photo) {
+    if (!isCompleting && (!idCard || !photo)) {
       alert('Please upload ID card and face photo')
+      return
+    }
+    if (isCompleting && (!idCard || !photo)) {
+      alert('Please upload both documents to finish registration')
       return
     }
     if (!emergency_name.trim() || !emergency_phone.trim()) {
@@ -74,21 +109,55 @@ export default function Register() {
 
     setLoading(true)
     try {
-      // 1) Create auth user
+      if (isCompleting) {
+        const { data: { user }, error: userError } = await supabase.auth.getUser()
+        if (userError || !user) throw new Error('Please sign in again to complete document upload.')
+        const id_card_url = await uploadFile('staff-ids', user.id, idCard, 'id')
+        const photo_url = await uploadFile('staff-photos', user.id, photo, 'face')
+        const { error: updateError } = await supabase.from('profiles').update({
+          full_name: full_name.trim(),
+          phone: phone.trim(),
+          emergency_name: emergency_name.trim(),
+          emergency_phone: emergency_phone.trim(),
+          id_card_url,
+          photo_url,
+        }).eq('id', user.id)
+        if (updateError) throw updateError
+        alert('Documents submitted. Your account remains pending until a manager approves it.')
+        await supabase.auth.signOut()
+        navigate('/login')
+        return
+      }
+
+      // Create the account with contact metadata only; role/status are assigned by the database trigger.
       const { data: signData, error: signError } = await supabase.auth.signUp({
         email: email.trim(),
         password,
+        options: {
+          data: {
+            full_name: full_name.trim(),
+            phone: phone.trim(),
+            emergency_name: emergency_name.trim(),
+            emergency_phone: emergency_phone.trim(),
+          },
+        },
       })
       if (signError) throw signError
       const user = signData.user
       if (!user) throw new Error('Signup failed. Check email confirmation settings.')
 
-      // 2) Upload images (must be logged in)
+      // Email confirmation returns a user without a session. Defer private uploads
+      // until the verified user signs in; never try an unauthenticated storage upload.
+      if (!signData.session) {
+        alert('Account created. Verify your email, then sign in to upload your ID card and photo. Your account will remain pending until approved.')
+        navigate('/login')
+        return
+      }
+
       const id_card_url = await uploadFile('staff-ids', user.id, idCard, 'id')
       const photo_url = await uploadFile('staff-photos', user.id, photo, 'face')
 
-      // 3) Save profile
-      const { error: profileError } = await supabase.from('profiles').upsert({
+      const { error: profileError } = await supabase.from('profiles').update({
         id: user.id,
         email: email.trim(),
         full_name: full_name.trim(),
@@ -97,9 +166,7 @@ export default function Register() {
         emergency_phone: emergency_phone.trim(),
         id_card_url,
         photo_url,
-        role: 'pending',
-        status: 'pending',
-      })
+      }).eq('id', user.id)
       if (profileError) throw profileError
 
       alert('Account created. Wait for admin/manager to approve and set your role.')
@@ -119,9 +186,9 @@ export default function Register() {
         className="w-full max-w-lg bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4"
       >
         <div>
-          <h1 className="text-2xl font-bold">Staff Registration</h1>
+          <h1 className="text-2xl font-bold">{isCompleting ? 'Complete Staff Registration' : 'Staff Registration'}</h1>
           <p className="text-sm text-zinc-400 mt-1">
-            Create your account. Admin will set your role after review.
+            {isCompleting ? 'Upload your documents. Your account stays pending until a manager approves it.' : 'Create your account. Admin will set your role after review.'}
           </p>
         </div>
 
@@ -148,6 +215,8 @@ export default function Register() {
           Email * (used to login)
           <input
             type="email"
+            required
+            disabled={isCompleting}
             className="mt-1 w-full px-3 py-2 rounded-lg bg-zinc-800 border border-zinc-700"
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -158,6 +227,8 @@ export default function Register() {
           Password *
           <input
             type="password"
+            required={!isCompleting}
+            disabled={isCompleting}
             className="mt-1 w-full px-3 py-2 rounded-lg bg-zinc-800 border border-zinc-700"
             value={form.password}
             onChange={(e) => setForm({ ...form, password: e.target.value })}
@@ -218,7 +289,7 @@ export default function Register() {
           disabled={loading}
           className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold disabled:opacity-50 transition"
         >
-          {loading ? 'Creating account...' : 'Create staff account'}
+          {loading ? 'Saving...' : isCompleting ? 'Submit documents' : 'Create staff account'}
         </button>
 
         <p className="text-center text-sm text-zinc-400">

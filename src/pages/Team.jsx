@@ -19,6 +19,7 @@ export default function Team() {
   const [staff, setStaff] = useState([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('pending')
+  const [signedFiles, setSignedFiles] = useState({})
 
   useEffect(() => {
     load()
@@ -32,7 +33,16 @@ export default function Team() {
       .order('created_at', { ascending: false })
 
     if (error) alert(error.message)
-    setStaff(data || [])
+    const rows = data || []
+    setStaff(rows)
+    const entries = await Promise.all(rows.flatMap(async (s) => {
+      const [photo, idCard] = await Promise.all([
+        s.photo_url ? supabase.storage.from('staff-photos').createSignedUrl(s.photo_url, 60 * 10) : Promise.resolve({ data: null }),
+        s.id_card_url ? supabase.storage.from('staff-ids').createSignedUrl(s.id_card_url, 60 * 10) : Promise.resolve({ data: null }),
+      ])
+      return [[`${s.id}:photo`, photo.data?.signedUrl || ''], [`${s.id}:id`, idCard.data?.signedUrl || '']]
+    }))
+    setSignedFiles(Object.fromEntries(entries.flat()))
     setLoading(false)
   }
 
@@ -85,7 +95,7 @@ export default function Team() {
               <div className="flex flex-wrap gap-4">
                 <div className="w-20 h-20 rounded-lg overflow-hidden bg-zinc-800 shrink-0">
                   {s.photo_url ? (
-                    <img src={s.photo_url} alt={s.full_name} className="w-full h-full object-cover" />
+                    <img src={signedFiles[`${s.id}:photo`] || ''} alt={s.full_name} className="w-full h-full object-cover" />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-2xl">👤</div>
                   )}
@@ -110,8 +120,8 @@ export default function Team() {
 
                 <div className="w-28 h-20 rounded-lg overflow-hidden bg-zinc-800 shrink-0">
                   {s.id_card_url ? (
-                    <a href={s.id_card_url} target="_blank" rel="noreferrer">
-                      <img src={s.id_card_url} alt="ID" className="w-full h-full object-cover" />
+                    <a href={signedFiles[`${s.id}:id`] || '#'} target="_blank" rel="noreferrer">
+                      <img src={signedFiles[`${s.id}:id`] || ''} alt="ID" className="w-full h-full object-cover" />
                     </a>
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-xs text-zinc-500">
