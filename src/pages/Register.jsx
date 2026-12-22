@@ -17,7 +17,7 @@ export default function Register() {
   const [idPreview, setIdPreview] = useState('')
   const [photoPreview, setPhotoPreview] = useState('')
   const [loading, setLoading] = useState(false)
-  const [isCompleting, setIsCompleting] = useState(false)
+  const [isCompleting, setIsCompleting] = useState(() => new URLSearchParams(window.location.search).get('complete') === '1')
 
   useEffect(() => {
     let active = true
@@ -30,7 +30,7 @@ export default function Register() {
         .eq('id', user.id)
         .maybeSingle()
       if (!active || error || !profile) return
-      if (profile.status !== 'active' || profile.role === 'pending') {
+      if (profile.status === 'pending' || profile.role === 'pending') {
         setIsCompleting(true)
         setForm((current) => ({
           ...current,
