@@ -11,8 +11,14 @@
   "theme_color": "#173d2b",
   "icons": [
     {
-      "src": "/icons/laverdure.svg",
-      "sizes": "any",
+      "src": "/icons/laverdure-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/laverdure-512.svg",
+      "sizes": "512x512",
       "type": "image/svg+xml",
       "purpose": "any maskable"
     }
