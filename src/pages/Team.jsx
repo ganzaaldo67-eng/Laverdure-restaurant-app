@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { useBusiness } from '../context/BusinessContext'
 
 const ROLES = [
   'pending',
@@ -20,6 +21,11 @@ export default function Team() {
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('pending')
   const [signedFiles, setSignedFiles] = useState({})
+  const { businessId } = useBusiness()
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [inviteRole, setInviteRole] = useState('staff')
+  const [inviteUrl, setInviteUrl] = useState('')
+  const [inviteBusy, setInviteBusy] = useState(false)
 
   useEffect(() => {
     load()
@@ -50,6 +56,23 @@ export default function Team() {
     const { error } = await supabase.from('profiles').update(patch).eq('id', id)
     if (error) alert(error.message)
     else load()
+  }
+
+  async function sendInvite(event) {
+    event.preventDefault()
+    if (!businessId) return
+    setInviteBusy(true)
+    setInviteUrl('')
+    try {
+      const { data, error } = await supabase.rpc('create_business_invitation', { p_business_id: businessId, p_email: inviteEmail, p_role: inviteRole })
+      if (error) throw error
+      setInviteUrl(`${window.location.origin}/join?token=${encodeURIComponent(data)}`)
+      setInviteEmail('')
+    } catch (error) {
+      alert(error.message || 'Could not create invitation')
+    } finally {
+      setInviteBusy(false)
+    }
   }
 
   const filtered = staff.filter((s) => {
@@ -83,6 +106,16 @@ export default function Team() {
           ))}
         </div>
       </div>
+
+      <form onSubmit={sendInvite} className="rounded-xl border border-zinc-800 bg-zinc-900 p-4 space-y-3">
+        <div><h3 className="font-semibold">Invite a team member</h3><p className="text-xs text-zinc-400 mt-1">The invitation is valid for seven days and can only be accepted by the invited email address.</p></div>
+        <div className="grid sm:grid-cols-[1fr_150px_auto] gap-2">
+          <input type="email" required value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="staff@example.com" className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm" />
+          <select value={inviteRole} onChange={(e) => setInviteRole(e.target.value)} className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm"><option value="staff">Staff</option><option value="manager">Manager</option></select>
+          <button disabled={inviteBusy || !businessId} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold disabled:opacity-50">{inviteBusy ? 'Creating…' : 'Create invite'}</button>
+        </div>
+        {inviteUrl && <div className="rounded-lg bg-zinc-800 p-3 text-xs break-all"><div className="font-semibold mb-2">Share this invitation link with the invited person</div><div>{inviteUrl}</div><button type="button" onClick={() => navigator.clipboard.writeText(inviteUrl)} className="mt-2 text-blue-300 underline">Copy invitation link</button></div>}
+      </form>
 
       {loading ? (
         <p className="text-zinc-500">Loading...</p>
