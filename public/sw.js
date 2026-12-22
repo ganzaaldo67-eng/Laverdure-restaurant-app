@@ -51,7 +51,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Network-first keeps app code current; cached static files are an offline fallback.
-  if (/\\.(?:js|css|svg|png|jpg|jpeg|webp|woff2?)$/i.test(url.pathname)) {
+  if (/\.(?:js|css|svg|png|jpg|jpeg|webp|woff2?)$/i.test(url.pathname)) {
     event.respondWith(
       fetch(request)
         .then((response) => {
