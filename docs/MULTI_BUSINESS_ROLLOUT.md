@@ -15,6 +15,8 @@
 - Active business membership context and business switcher UI.
 - Owner business creation RPC with owner membership and 14-day trial.
 - Business branding update RPC and settings UI.
+- Business branch/location directory with tenant RLS, owner/manager CRUD UI, and active/inactive controls.
+- Team administration reloads on business switch and scopes profile reads and updates to the active business.
 - Custom-domain request and DNS verification token generation; domain activation/routing is not yet enabled.
 - Platform administration overview and tenant suspension controls, gated by trusted app_metadata.platform_admin.
 - Subscription history, billing event idempotency and audit log tables.
@@ -26,10 +28,10 @@
 ### Still required before production onboarding
 - Migrate every staff workflow and verify all reads, writes, RPCs and realtime feeds against the selected tenant.
 - Tenant-aware staff invitations and owner signup flow; existing staff signup remains separate.
-- Private business asset storage policies and logo upload lifecycle.
+- Review business logo storage visibility and complete a safe asset lifecycle; current business-assets bucket is public-read for public logos.
 - Subscription provider integration and signed webhook deployment. No payment provider credentials or provider choice are assumed.
 - Domain DNS verification automation, Vercel domain attachment and host-to-tenant routing.
-- Branch/location management and business-level employee permissions.
+- Branch-level order, inventory, staff assignment and reporting attribution (the current branch directory is administrative only).
 - Reports/exports and end-to-end proof that all report queries are tenant scoped.
 - Full browser regression, Android PWA install/offline tests, load/concurrency checks and rollback rehearsal.
 - Production RLS migration review against a schema-only clone and security advisor review.
