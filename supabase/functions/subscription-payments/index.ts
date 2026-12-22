@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 
 const cors = {
-  "Access-Control-Allow-Origin": Deno.env.get("APP_ORIGIN") ?? "https://laverdure.vercel.app",
+  "Access-Control-Allow-Origin": Deno.env.get("APP_ORIGIN") ?? "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Content-Type": "application/json",
@@ -221,12 +221,12 @@ async function processVerifiedCallback(provider: "mtn_momo" | "airtel_money", bo
     provider_event_id: eventId,
     event_type: "subscription_payment_callback",
     business_id: payment.business_id,
-    payload: { callback: body, verified_status: status },
+    payload: { reference_id: ref, verified_status: status },
   }, { onConflict: "provider,provider_event_id", ignoreDuplicates: true });
 
   if (status === "SUCCESSFUL" || status === "TS") {
     const transactionId = providerTransactionId(provider, statusData, ref);
-    const { error: completeError } = await admin.rpc(
+    const { data: completed, error: completeError } = await admin.rpc(
       "complete_verified_subscription_payment",
       {
         p_payment_id: payment.id,
@@ -236,6 +236,7 @@ async function processVerifiedCallback(provider: "mtn_momo" | "airtel_money", bo
     );
     // The function is private and callable only by service_role; invoke through an exposed wrapper below.
     if (completeError) throw completeError;
+    if (!completed) return json({ received: true, verified: true, status: "not_eligible" }, 409);
     await admin.from("billing_events")
       .update({ processed_at: new Date().toISOString(), processing_error: null })
       .eq("provider", provider).eq("provider_event_id", eventId);
@@ -308,15 +309,15 @@ async function startPayment(req: Request) {
       provider,
       amount_minor: amount,
       currency: "RWF",
-      payer_msisdn: phone,
+      payer_msisdn: "••••" + phone.slice(-4),
       provider_reference_id: reference,
     })
     .select("*").single();
   if (insertError || !payment) return json({ error: "Could not create payment attempt" }, 500);
 
   try {
-    if (provider === "mtn_momo") await initiateMtn(payment);
-    else await initiateAirtel(payment);
+    if (provider === "mtn_momo") await initiateMtn({ ...payment, payer_msisdn: phone });
+    else await initiateAirtel({ ...payment, payer_msisdn: phone });
     return json({
       payment_id: payment.id,
       status: "pending",
