@@ -52,6 +52,11 @@ create policy "Platform admins manage subscription plans"
   using (private.is_platform_admin())
   with check (private.is_platform_admin());
 
+drop policy if exists "Business users view enabled subscription plans" on public.business_subscription_plans;
+create policy "Business users view enabled subscription plans"
+  on public.business_subscription_plans for select to authenticated
+  using (enabled = true);
+
 drop policy if exists "Business managers read own payment attempts" on public.subscription_payment_attempts;
 create policy "Business managers read own payment attempts"
   on public.subscription_payment_attempts for select to authenticated
@@ -74,9 +79,10 @@ set search_path = ''
 as $$
 declare
   v_payment public.subscription_payment_attempts%rowtype;
-  v_period_start timestamptz := now();
+  v_period_start timestamptz;
   v_period_end timestamptz;
   v_existing_id uuid;
+  v_existing_period_end timestamptz;
 begin
   if p_provider_status not in ('SUCCESSFUL','TS') then
     raise exception 'Provider status is not a verified success';
@@ -98,6 +104,14 @@ begin
     return false;
   end if;
 
+  select id, current_period_end into v_existing_id, v_existing_period_end
+  from public.business_subscriptions
+  where business_id = v_payment.business_id
+  order by created_at desc
+  limit 1
+  for update;
+
+  v_period_start := greatest(now(), coalesce(v_existing_period_end, now()));
   v_period_end := case when v_payment.billing_interval = 'yearly'
     then v_period_start + interval '1 year'
     else v_period_start + interval '1 month' end;
@@ -109,13 +123,6 @@ begin
       paid_at = now(),
       updated_at = now()
   where id = p_payment_id and status = 'pending';
-
-  select id into v_existing_id
-  from public.business_subscriptions
-  where business_id = v_payment.business_id
-  order by created_at desc
-  limit 1
-  for update;
 
   if v_existing_id is null then
     insert into public.business_subscriptions(
