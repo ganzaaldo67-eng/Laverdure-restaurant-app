@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { restoreStockFromOrderItems } from '../lib/stock'
+import { useBusiness } from '../context/BusinessContext'
 
 const FOOD_FLOW = ['pending', 'cooking', 'ready', 'served']
 const DRINKS_FLOW = ['pending', 'ready', 'served']
@@ -55,6 +56,7 @@ export default function ActiveOrders() {
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
   const { role } = useAuth()
+  const { businessId } = useBusiness()
   const navigate = useNavigate()
   const previousOrderIds = useRef(new Set())
   const isFirstLoad = useRef(true)
@@ -70,13 +72,14 @@ export default function ActiveOrders() {
   }
 
   useEffect(() => {
+    if (!businessId) { setOrders([]); setLoading(false); return }
     loadOrders()
 
     const channel = supabase
       .channel('active-orders-realtime')
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'orders' },
+        { event: '*', schema: 'public', table: 'orders', filter: `business_id=eq.${businessId}` },
         (payload) => {
           loadOrders()
           if (payload.eventType === 'INSERT') playNotificationSound()
@@ -84,7 +87,7 @@ export default function ActiveOrders() {
       )
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'order_items' },
+        { event: '*', schema: 'public', table: 'order_items', filter: `business_id=eq.${businessId}` },
         () => loadOrders()
       )
       .subscribe()
@@ -92,13 +95,15 @@ export default function ActiveOrders() {
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [])
+  }, [businessId])
 
   async function loadOrders() {
+    if (!businessId) return
     try {
       const { data, error } = await supabase
         .from('orders')
         .select(`*, order_items (*)`)
+        .eq('business_id', businessId)
         .neq('status', 'paid')
         .order('created_at', { ascending: false })
 
@@ -126,7 +131,7 @@ export default function ActiveOrders() {
     const updates = { status: newStatus, updated_at: new Date().toISOString() }
     if (newStatus === 'paid') updates.completed_at = new Date().toISOString()
 
-    const { error } = await supabase.from('orders').update(updates).eq('id', orderId)
+    const { error } = await supabase.from('orders').update(updates) .eq('id', orderId).eq('business_id', businessId)
     if (error) alert(error.message)
   }
 
