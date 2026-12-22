@@ -40,14 +40,20 @@ export default function Team() {
   async function load() {
     if (!businessId) return
     setLoading(true)
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('*')
+    const { data: memberships, error: membershipError } = await supabase
+      .from('business_memberships')
+      .select('user_id, role, status')
       .eq('business_id', businessId)
-      .order('created_at', { ascending: false })
+      .eq('status', 'active')
+    if (membershipError) { alert(membershipError.message); setLoading(false); return }
+    const memberIds = (memberships || []).map((membership) => membership.user_id)
+    const { data, error } = memberIds.length
+      ? await supabase.from('profiles').select('*').in('id', memberIds).order('created_at', { ascending: false })
+      : { data: [], error: null }
 
     if (error) alert(error.message)
-    const rows = data || []
+    const roleByUser = new Map((memberships || []).map((membership) => [membership.user_id, membership.role]))
+    const rows = (data || []).map((profile) => ({ ...profile, membership_role: roleByUser.get(profile.id) || 'staff' }))
     setStaff(rows)
     const entries = await Promise.all(rows.flatMap(async (s) => {
       const [photo, idCard] = await Promise.all([
@@ -61,7 +67,7 @@ export default function Team() {
   }
 
   async function updateStaff(id, patch) {
-    const { error } = await supabase.from('profiles').update(patch).eq('id', id).eq('business_id', businessId)
+    const { error } = await supabase.from('profiles').update(patch).eq('id', id)
     if (error) alert(error.message)
     else load()
   }
