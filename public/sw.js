@@ -24,11 +24,15 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
 
-  // Never cache authenticated, customer, order, payment, storage, or Supabase data.
+  // Never cache API, authentication, storage, payment, or user-specific data.
   if (
     request.headers.has('authorization') ||
-    /(^|\\/)((auth|rest|storage|functions|realtime)\\/v1)(\\/|$)/i.test(url.pathname) ||
-    /supabase/i.test(url.hostname)
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/auth/') ||
+    url.pathname.startsWith('/rest/') ||
+    url.pathname.startsWith('/storage/') ||
+    url.pathname.startsWith('/functions/') ||
+    url.pathname.startsWith('/realtime/')
   ) return
 
   if (request.mode === 'navigate') {
