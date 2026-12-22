@@ -12,6 +12,7 @@ const navItems = [
   { to: '/staff/accounts', label: 'Accounts', roles: ['admin','manager','accountant','operations_manager','owner'], icon: '💰' },
   { to: '/staff/business', label: 'Business settings', roles: ['admin','manager','owner'], icon: '🏢' },
   { to: '/staff/branches', label: 'Branches & locations', roles: ['admin','manager','owner'], icon: '📍' },
+  { to: '/staff/billing', label: 'Subscription & billing', roles: ['manager','owner'], icon: '💳' },
   { to: '/staff/take-order', label: 'Take Order', icon: '📝' },
   { to: '/staff/active', label: 'Active Orders', icon: '🔥' },
   { to: '/staff/history', label: 'History', icon: '📜' },
