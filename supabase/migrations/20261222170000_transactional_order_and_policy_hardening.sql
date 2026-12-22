@@ -96,11 +96,13 @@ declare
   v_existing_order_id uuid;
   v_order_id uuid;
   v_order_total numeric := 0;
+  v_added_total numeric := 0;
   v_line record;
   v_menu public.menu_items%rowtype;
   v_is_staff boolean := false;
 begin
   if p_request_key is null
+     or p_source is null
      or p_table_number is null or p_table_number < 1
      or jsonb_typeof(p_items) is distinct from 'array'
      or jsonb_array_length(p_items) < 1
@@ -213,15 +215,15 @@ begin
     values
       (v_order_id, v_menu.id, v_menu.name, v_menu.price, v_line.quantity);
 
-    v_order_total := v_order_total + (v_menu.price * v_line.quantity);
+    v_added_total := v_added_total + (v_menu.price * v_line.quantity);
   end loop;
 
-  if v_order_total <= 0 then
+  if v_added_total <= 0 then
     raise exception 'Order total must be greater than zero';
   end if;
 
   update public.orders
-  set total = total + v_order_total,
+  set total = total + v_added_total,
       notes = case
         when nullif(pg_catalog.btrim(p_notes), '') is null then notes
         when nullif(notes, '') is null then pg_catalog.btrim(p_notes)
@@ -361,10 +363,18 @@ create policy "Public can read available menu"
 on public.menu_items for select to anon, authenticated
 using (available = true);
 
-create policy "Managers manage menu"
-on public.menu_items for all to authenticated
+create policy "Managers insert menu items"
+on public.menu_items for insert to authenticated
+with check ((select private.is_admin_or_manager()));
+
+create policy "Managers update menu items"
+on public.menu_items for update to authenticated
 using ((select private.is_admin_or_manager()))
 with check ((select private.is_admin_or_manager()));
+
+create policy "Managers delete menu items"
+on public.menu_items for delete to authenticated
+using ((select private.is_admin_or_manager()));
 
 create policy "Active staff read stock movements"
 on public.stock_movements for select to authenticated
