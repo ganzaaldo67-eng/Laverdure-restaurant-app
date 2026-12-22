@@ -6,7 +6,7 @@ const BusinessContext = createContext(null)
 const STORAGE_KEY = 'laverdure-active-business'
 
 export function BusinessProvider({ children }) {
-  const { user } = useAuth()
+  const { user, profile } = useAuth()
   const [businesses, setBusinesses] = useState([])
   const [activeBusinessId, setActiveBusinessId] = useState('')
   const [loadingBusinesses, setLoadingBusinesses] = useState(true)
@@ -19,7 +19,6 @@ export function BusinessProvider({ children }) {
       setLoadingBusinesses(false)
       return
     }
-
     setLoadingBusinesses(true)
     setBusinessError('')
     try {
@@ -29,19 +28,18 @@ export function BusinessProvider({ children }) {
         .eq('user_id', user.id)
         .eq('status', 'active')
       if (error) throw error
-
       const available = (data || [])
         .filter((membership) => membership.businesses?.id && membership.businesses.status === 'active')
-        .map((membership) => ({
-          ...membership.businesses,
-          membershipRole: membership.role,
-        }))
-
+        .map((membership) => ({ ...membership.businesses, membershipRole: membership.role }))
       setBusinesses(available)
+
       const saved = window.localStorage.getItem(STORAGE_KEY)
+      const preferred = profile?.business_id
       const nextId = available.some((business) => business.id === saved)
         ? saved
-        : available[0]?.id || ''
+        : available.some((business) => business.id === preferred)
+          ? preferred
+          : available[0]?.id || ''
       setActiveBusinessId(nextId)
       if (nextId) window.localStorage.setItem(STORAGE_KEY, nextId)
       else window.localStorage.removeItem(STORAGE_KEY)
@@ -52,16 +50,16 @@ export function BusinessProvider({ children }) {
     } finally {
       setLoadingBusinesses(false)
     }
-  }, [user?.id])
+  }, [user?.id, profile?.business_id])
 
-  useEffect(() => {
-    refreshBusinesses()
-  }, [refreshBusinesses])
+  useEffect(() => { refreshBusinesses() }, [refreshBusinesses])
 
-  const switchBusiness = useCallback((businessId) => {
+  const switchBusiness = useCallback(async (businessId) => {
     if (!businesses.some((business) => business.id === businessId)) {
       throw new Error('You do not have access to that business.')
     }
+    const { error } = await supabase.rpc('switch_active_business', { p_business_id: businessId })
+    if (error) throw error
     setActiveBusinessId(businessId)
     window.localStorage.setItem(STORAGE_KEY, businessId)
   }, [businesses])
@@ -72,14 +70,9 @@ export function BusinessProvider({ children }) {
   )
 
   const value = useMemo(() => ({
-    businesses,
-    currentBusiness,
-    businessId: currentBusiness?.id || null,
+    businesses, currentBusiness, businessId: currentBusiness?.id || null,
     membershipRole: currentBusiness?.membershipRole || null,
-    loadingBusinesses,
-    businessError,
-    switchBusiness,
-    refreshBusinesses,
+    loadingBusinesses, businessError, switchBusiness, refreshBusinesses,
   }), [businesses, currentBusiness, loadingBusinesses, businessError, switchBusiness, refreshBusinesses])
 
   return <BusinessContext.Provider value={value}>{children}</BusinessContext.Provider>
