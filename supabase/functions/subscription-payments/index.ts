@@ -351,6 +351,12 @@ async function startPayment(req: Request) {
     return json({ error: "This subscription plan is not yet available for payment. Contact Laverdure support." }, 409);
   }
 
+  const recentCutoff = new Date(Date.now() - 60_000).toISOString();
+  const { data: recentAttempt } = await admin.from("subscription_payment_attempts")
+    .select("id").eq("business_id", businessId).eq("created_by", user.id)
+    .gt("created_at", recentCutoff).limit(1).maybeSingle();
+  if (recentAttempt) return json({ error: "Please wait a minute before trying another payment." }, 429);
+
   const { data: openAttempt } = await admin.from("subscription_payment_attempts")
     .select("id").eq("business_id", businessId).eq("status", "pending")
     .gt("expires_at", new Date().toISOString()).maybeSingle();
@@ -386,7 +392,7 @@ async function startPayment(req: Request) {
   } catch (error) {
     await admin.from("subscription_payment_attempts").update({
       status: "failed",
-      failure_reason: String(error).slice(0, 500),
+      failure_reason: "Provider request rejected or unavailable",
       updated_at: new Date().toISOString(),
     }).eq("id", payment.id).eq("status", "pending");
     return json({ error: "The provider did not accept the payment request. No subscription was activated." }, 502);
