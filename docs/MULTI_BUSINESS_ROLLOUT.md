@@ -1,44 +1,67 @@
 # Laverdure multi-business rollout
 
 ## Product decisions
-- One shared codebase and Supabase project initially.
-- Each business gets its own name, logo, primary/accent colors, slug and optional custom domain.
-- Business owners/managers administer their own tenant; platform operations are centralized.
-- Monthly and yearly billing intervals are supported as subscription metadata.
-- Existing La Verdure is the original tenant and must remain operational.
+- One shared application codebase and one Supabase project initially.
+- Each business has its own name, logo, primary/accent colors, slug and optional custom domain.
+- Business owners and managers administer their own tenant; platform operations remain centralized.
+- Monthly and yearly subscription periods are supported. Each renewal is a separate one-time mobile-money collection; recurring wallet debits are not enabled.
+- La Verdure remains the first tenant and its existing production data and workflows must be preserved.
 
-## Implementation status
+## Implemented on the feature branch (isolated staging only)
+- Business and membership foundation with La Verdure tenant backfill.
+- Public tenant lookup and database-validated atomic customer order creation.
+- Active business membership context and business switcher.
+- Owner business creation, owner membership and trial setup.
+- Business branding settings and branch/location directory.
+- Team management scoped to the active business and tenant-aware invitations.
+- Platform administration and tenant suspension controls gated by trusted app_metadata.platform_admin.
+- Tenant RLS and composite tenant relationships for core business, menu, order, stock, membership and subscription records.
+- Tenant-safe stock RPCs and storage policies.
+- MTN MoMo and Airtel Money one-time subscription payment initiation, pending attempts, callback token checks, provider-side status re-query, amount/currency validation, idempotent processing and service-role-only activation.
+- Platform-admin monthly/yearly RWF pricing controls. Plans are seeded disabled and must remain disabled until approved prices are configured.
+- PWA manifest, service worker and PWA validation script.
 
-### Implemented on feature branch / isolated staging
-- Business and membership foundation with La Verdure backfill.
-- Public tenant lookup and atomic customer order RPC.
-- Active business membership context and business switcher UI.
-- Owner business creation RPC with owner membership and 14-day trial.
-- Business branding update RPC and settings UI.
-- Business branch/location directory with tenant RLS, owner/manager CRUD UI, and active/inactive controls.
-- Team administration reloads on business switch and scopes profile reads and updates to the active business.
-- Custom-domain request and DNS verification token generation; domain activation/routing is not yet enabled.
-- Platform administration overview and tenant suspension controls, gated by trusted app_metadata.platform_admin.
-- Subscription history, billing event idempotency and audit log tables.\n- MTN MoMo and Airtel Money subscription billing page, provider-specific payment initiation, pending payment records, callback token checks, provider-side status re-query and service-role-only subscription activation RPC.\n- Platform-admin RWF plan pricing controls; all plans remain disabled until monthly and yearly prices are explicitly configured and enabled.
-- Tenant RLS for profiles, menu, orders, order items, stock movements, memberships, business records, domains and subscription data.
-- Composite tenant foreign keys for order/menu/stock child records.
-- Legacy staff insert compatibility triggers that attach the active business selected through the membership-checked switch RPC.
-- Customer public ordering remains slug-scoped and uses a database-validated atomic order RPC.
+## Release blockers — do not merge or onboard a second live business yet
+1. **Complete staff workflow tenant audit.** Verify every read, write, RPC, storage operation, realtime subscription and report in every staff screen is scoped to the selected business. Confirm role changes update the correct membership record and cannot grant cross-tenant access.
+2. **Complete branch attribution.** The branch directory exists, but orders, inventory movements, staff assignments and reports are not yet attributed to branches.
+3. **Production RLS migration review.** Test the complete migration chain against a schema-only clone of production. Inventory and explicitly remove/replace legacy permissive policies. Review SECURITY DEFINER search paths, grants and all public RPC exposure.
+4. **Private storage regression.** Verify existing staff photo and ID-card upload/read/update/delete paths remain private and tenant-safe. Review public-read business logo and menu image buckets and asset deletion lifecycle.
+5. **Owner and invitation end-to-end tests.** Test signup, email verification, invite expiry, wrong-email rejection, acceptance, role assignment, disabled membership and business switching.
+6. **Payment provider UAT.** Configure provider-issued MTN MoMo and Airtel Money sandbox credentials and callback host registration. Complete successful, failed, pending, replayed, mismatched-amount, wrong-currency and missed-callback tests. No provider credentials are committed to Git.
+7. **Payment production readiness.** Obtain Rwanda merchant approval and production credentials, set Supabase Edge Function secrets, register production callback URLs and schedule the protected pending-payment reconciliation endpoint. Do not enable plans until approved RWF monthly and yearly prices are entered.
+8. **Custom-domain activation.** Complete DNS verification automation, Vercel domain attachment, host-to-tenant routing and domain ownership/reassignment tests. The resolver alone does not complete domain onboarding.
+9. **Full application regression.** Test La Verdure existing restaurant workflows plus two isolated test businesses in browser, desktop and mobile. Include order creation, stock deduction/restore, payments, receipts, accounts, team, reports, offline/PWA and tenant switching.
+10. **Build and deployment evidence.** Run a fresh CI build and PWA check on the latest feature-branch commit. The previously observed Vercel preview was from an older commit; later preview attempts hit the deployment API daily quota.
+11. **Backup and rollback rehearsal.** Take and verify a production backup, document migration order and rehearse rollback against staging before any production schema change.
 
-### Still required before production onboarding
-- Migrate every staff workflow and verify all reads, writes, RPCs and realtime feeds against the selected tenant.
-- Tenant-aware staff invitations and owner signup flow; existing staff signup remains separate.
-- Review business logo storage visibility and complete a safe asset lifecycle; current business-assets bucket is public-read for public logos.
-- Configure MTN MoMo and Airtel Money UAT/production credentials and callback registration in provider portals and Supabase Edge Function secrets. Never commit credentials.\n- Run provider UAT payments, callback replay tests, reconciliation checks and a verified-success test before enabling plan prices. MTN callback events are treated as signals and confirmed through the provider status API; Airtel callbacks are similarly re-queried.\n- Invoke the protected reconciliation action (`POST /functions/v1/subscription-payments?action=reconcile` with `Authorization: Bearer BILLING_RECONCILE_TOKEN`) on a schedule for pending payments because MTN documents that callbacks are sent once without retry.\n- Complete production webhook host registration, provider KYC/go-live approval and end-to-end callback validation before enabling paid plans.
-- Domain DNS verification automation, Vercel domain attachment and host-to-tenant routing.
-- Branch-level order, inventory, staff assignment and reporting attribution (the current branch directory is administrative only).
-- Reports/exports and end-to-end proof that all report queries are tenant scoped.
-- Full browser regression, Android PWA install/offline tests, load/concurrency checks and rollback rehearsal.
-- Production RLS migration review against a schema-only clone and security advisor review.
+## Subscription billing secrets
+The subscription-payments Edge Function expects server-side secrets:
+- MTN: MTN_BASE_URL, MTN_TARGET_ENVIRONMENT, MTN_COLLECTION_SUBSCRIPTION_KEY, MTN_API_USER, MTN_API_KEY, MTN_CALLBACK_TOKEN.
+- Airtel: AIRTEL_BASE_URL, AIRTEL_CLIENT_ID, AIRTEL_CLIENT_SECRET, AIRTEL_COUNTRY, AIRTEL_CALLBACK_TOKEN.
+- Shared: BILLING_RECONCILE_TOKEN and APP_ORIGIN.
+- Supabase server credentials are injected by the platform.
 
-## Subscription billing configuration\n\nThe `subscription-payments` Edge Function requires server-side secrets: `MTN_BASE_URL`, `MTN_TARGET_ENVIRONMENT`, `MTN_COLLECTION_SUBSCRIPTION_KEY`, `MTN_API_USER`, `MTN_API_KEY`, `MTN_CALLBACK_TOKEN`, `AIRTEL_BASE_URL`, `AIRTEL_CLIENT_ID`, `AIRTEL_CLIENT_SECRET`, `AIRTEL_COUNTRY` (RW), `AIRTEL_CALLBACK_TOKEN`, `BILLING_RECONCILE_TOKEN`, and `APP_ORIGIN`. The function also uses Supabase server credentials injected by the platform. Set secrets only in Supabase Edge Function Secrets.\n\nFor UAT, use provider-issued sandbox/UAT base URLs and credentials. Production base URLs and credentials must come from the approved Rwanda merchant applications. MTN requires callback host registration and a callback URL on each RequestToPay call; Airtel requires the callback URL to be registered in its developer portal. Both callback handlers re-query the provider status API before activation. The callback token is a shared-secret URL guard, not a claim of provider-signed payloads.\n\nPlan pricing is managed by platform admins in the Platform administration page. The seeded plans are disabled and have no prices; do not enable them until approved RWF monthly and yearly prices have been entered. Each payment is a one-time collection; recurring auto-debit is not enabled.\n\n## Test and release safety
-- All new DDL is applied only to the isolated `laverdure-multibusiness-test` Supabase project.
-- Production Supabase and production Vercel environment settings remain unchanged.
-- The feature branch must not be merged and a second live business must not be onboarded until the remaining gates above pass.
-- Never accept a client-provided paid flag or client-provided business_id as proof of access. Membership is validated by RLS and server-side RPCs.
-- Public SECURITY DEFINER RPCs are deliberately limited to tenant lookup and customer ordering; owner operations require an authenticated UID and membership checks.
+Set secrets only in Supabase Edge Function Secrets. Never put credentials in source control, browser variables or client-side code. Use provider-issued UAT values for sandbox testing and approved production values only after merchant onboarding.
+
+The reconciliation endpoint is:
+POST /functions/v1/subscription-payments?action=reconcile
+Authorization: Bearer BILLING_RECONCILE_TOKEN
+
+Schedule this endpoint using a protected server-side scheduler. Callback notifications are signals only: the backend must re-query the provider and verify final success, expected amount and RWF currency before activation.
+
+## Environment and release safety
+- New DDL has only been applied to the isolated laverdure-multibusiness-test Supabase project.
+- Production Supabase and production Vercel environment settings have not been changed.
+- The feature branch and PR must remain unmerged until all release blockers are closed and evidence is attached.
+- Never trust client-provided business_id, role, price, payment status or paid flag as authorization.
+- Do not onboard another live business until tenant isolation, migration, provider UAT and rollback gates pass.
+
+## Final sign-off evidence
+Attach:
+- Latest CI run and build output.
+- Full browser regression results for La Verdure and two test tenants.
+- Production-schema-clone migration and RLS review.
+- Cross-tenant denial tests for reads, writes, RPCs, storage and realtime.
+- MTN and Airtel UAT transaction/callback evidence.
+- Domain verification and routing evidence.
+- Verified backup and rollback rehearsal.
