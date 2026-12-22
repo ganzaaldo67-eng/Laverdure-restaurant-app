@@ -18,16 +18,15 @@ import Receipt from './pages/Receipt'
 import BusinessSettings from './pages/BusinessSettings'
 import PlatformAdmin from './pages/PlatformAdmin'
 
-function ProtectedRoute({ children, roles }) {
+function ProtectedRoute({ children, roles, allowNoBusiness = false }) {
   const { user, profile, loading } = useAuth()
   const { currentBusiness, loadingBusinesses } = useBusiness()
-
   if (loading || loadingBusinesses) return <div className="min-h-screen flex items-center justify-center"><div className="text-zinc-500">Loading...</div></div>
   if (!user) return <Navigate to="/login" replace />
   if (!profile) return <Navigate to="/login" replace />
   if (profile.status !== 'active' || !profile.role || profile.role === 'pending') return <Navigate to="/login" replace />
-  if (!currentBusiness) return <Navigate to="/staff/business" replace />
-  if (roles && !roles.includes(profile.role) && !roles.includes(currentBusiness.membershipRole)) return <Navigate to="/staff" replace />
+  if (!currentBusiness && !allowNoBusiness) return <Navigate to="/business-setup" replace />
+  if (roles && !roles.includes(profile.role) && !roles.includes(currentBusiness?.membershipRole)) return <Navigate to="/staff" replace />
   return children
 }
 
@@ -46,7 +45,7 @@ export default function App() {
       <Route path="/order/:table" element={<CustomerOrder />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
-      <Route path="/staff/business" element={<ProtectedRoute><BusinessSettings /></ProtectedRoute>} />
+      <Route path="/business-setup" element={<ProtectedRoute allowNoBusiness><BusinessSettings /></ProtectedRoute>} />
       <Route path="/platform" element={<PlatformRoute><PlatformAdmin /></PlatformRoute>} />
       <Route path="/staff" element={<ProtectedRoute><StaffLayout /></ProtectedRoute>}>
         <Route index element={<Dashboard />} />
