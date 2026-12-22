@@ -43,7 +43,8 @@ export default function Login() {
         throw new Error('Your account is not active. Please contact an administrator.')
       }
 
-      navigate('/staff')
+      const next = new URLSearchParams(window.location.search).get('next')
+      navigate(next || '/staff')
     } catch (err) {
       setError(err.message || 'Login failed')
     } finally {
