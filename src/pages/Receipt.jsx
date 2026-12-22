@@ -1,21 +1,25 @@
 import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { useBusiness } from '../context/BusinessContext'
 
 export default function Receipt() {
   const { id } = useParams()
   const [order, setOrder] = useState(null)
   const [loading, setLoading] = useState(true)
+  const { businessId, currentBusiness } = useBusiness()
 
   useEffect(() => {
-    load()
-  }, [id])
+    if (businessId) load()
+    else setLoading(false)
+  }, [id, businessId])
 
   async function load() {
     const { data, error } = await supabase
       .from('orders')
       .select('*, order_items(*)')
       .eq('id', id)
+      .eq('business_id', businessId)
       .single()
 
     if (error) alert(error.message)
@@ -48,7 +52,7 @@ export default function Receipt() {
 
       <div className="bg-white text-black rounded-xl p-6 print:rounded-none">
         <div className="text-center mb-4">
-          <div className="text-xl font-bold">LA VERDURE</div>
+          <div className="text-xl font-bold">{currentBusiness?.name || 'LA VERDURE'}</div>
           <div className="text-sm text-gray-600">Order receipt</div>
         </div>
 
