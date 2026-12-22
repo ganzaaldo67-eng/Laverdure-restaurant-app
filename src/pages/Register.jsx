@@ -46,7 +46,7 @@ export default function Register() {
     if (error) throw error
     const { data } = supabase.storage.from(bucket).getPublicUrl(path)
     // private bucket: store path; for viewing use signed URL later
-    return data?.publicUrl || path
+    return path
   }
 
   async function handleSubmit(e) {
