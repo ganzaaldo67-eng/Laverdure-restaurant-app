@@ -26,6 +26,73 @@ $$;
 revoke all on function private.is_admin_or_manager() from public, anon;
 grant execute on function private.is_admin_or_manager() to authenticated;
 
+create or replace function private.is_active_staff()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select exists (
+    select 1 from public.profiles p
+    where p.id = (select auth.uid())
+      and p.status = 'active'
+      and p.role in (
+        'admin','manager','operations_manager','room_manager',
+        'reception','accountant','accounts','waiter','kitchen',
+        'gatekeeper','cleaner'
+      )
+  );
+$;
+revoke all on function private.is_active_staff() from public, anon;
+grant execute on function private.is_active_staff() to authenticated;
+
+-- Remove legacy menu policies, including anonymous stock updates.
+do $
+declare r record;
+begin
+  for r in
+    select policyname from pg_catalog.pg_policies
+    where schemaname = 'public' and tablename = 'menu_items'
+  loop
+    execute format('drop policy %I on public.menu_items', r.policyname);
+  end loop;
+end $;
+
+create policy "Anyone can read available menu"
+on public.menu_items for select to anon, authenticated
+using (available = true);
+
+create policy "Managers insert menu items"
+on public.menu_items for insert to authenticated
+with check ((select private.is_admin_or_manager()));
+
+create policy "Managers update menu items"
+on public.menu_items for update to authenticated
+using ((select private.is_admin_or_manager()))
+with check ((select private.is_admin_or_manager()));
+
+create policy "Managers delete menu items"
+on public.menu_items for delete to authenticated
+using ((select private.is_admin_or_manager()));
+
+-- Stock movement records are readable by active staff; direct client inserts are disabled.
+do $
+declare r record;
+begin
+  for r in
+    select policyname from pg_catalog.pg_policies
+    where schemaname = 'public' and tablename = 'stock_movements'
+  loop
+    execute format('drop policy %I on public.stock_movements', r.policyname);
+  end loop;
+end $;
+
+create policy "Active staff read stock movements"
+on public.stock_movements for select to authenticated
+using ((select private.is_active_staff()));
+
+
 -- Remove every existing policy that mentions either private identity bucket.
 do $$
 declare r record;
@@ -163,6 +230,7 @@ before update on public.profiles
 for each row execute function public.protect_profile_privileges();
 
 revoke all on function public.is_admin_or_manager() from public, anon, authenticated;
+revoke all on function public.get_user_role() from public, anon, authenticated;
 revoke all on function public.handle_new_user() from public, anon, authenticated;
 
 commit;
