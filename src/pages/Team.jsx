@@ -51,8 +51,12 @@ export default function Team() {
       : { data: [], error: null }
 
     if (error) alert(error.message)
-    const roleByUser = new Map((memberships || []).map((membership) => [membership.user_id, membership.role]))
-    const rows = (data || []).map((profile) => ({ ...profile, membership_role: roleByUser.get(profile.id) || 'staff' }))
+    const membershipByUser = new Map((memberships || []).map((membership) => [membership.user_id, membership]))
+    const rows = (data || []).map((profile) => ({
+      ...profile,
+      membership_role: membershipByUser.get(profile.id)?.role || 'staff',
+      membership_status: membershipByUser.get(profile.id)?.status || 'suspended',
+    }))
     setStaff(rows)
     const entries = await Promise.all(rows.flatMap(async (s) => {
       const [photo, idCard] = await Promise.all([
@@ -104,8 +108,8 @@ export default function Team() {
 
   const filtered = staff.filter((s) => {
     if (filter === 'all') return true
-    if (filter === 'pending') return s.status === 'invited' || s.status === 'pending' || s.role === 'pending'
-    if (filter === 'active') return s.status === 'active'
+    if (filter === 'pending') return s.membership_status === 'invited' || s.status === 'pending' || s.role === 'pending'
+    if (filter === 'active') return s.membership_status === 'active'
     return true
   })
 
@@ -173,7 +177,7 @@ export default function Team() {
                       staff role: {(s.role || '').replaceAll('_', ' ')}
                     </span>
                     <span className="px-2 py-0.5 rounded-full bg-zinc-800 capitalize">
-                      membership: {s.membership_role} · {s.status}
+                      membership: {s.membership_role} · {s.membership_status}
                     </span>
                   </div>
                 </div>
