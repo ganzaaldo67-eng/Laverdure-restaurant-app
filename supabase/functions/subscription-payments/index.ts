@@ -203,10 +203,10 @@ function assertVerifiedAmount(payment: Record<string, any>, provider: string, da
     : (data?.data?.transaction ?? data?.transaction ?? {});
   const amount = transaction.amount;
   const currency = transaction.currency;
-  if (amount != null && Number(amount) !== Number(payment.amount_minor)) {
+  if (amount == null || currency == null) {\n    throw new Error("Provider status response is missing amount or currency");\n  }\n  if (Number(amount) !== Number(payment.amount_minor)) {
     throw new Error("Provider transaction amount does not match the payment attempt");
   }
-  if (currency != null && String(currency).toUpperCase() !== payment.currency) {
+  if (String(currency).toUpperCase() !== payment.currency) {
     throw new Error("Provider transaction currency does not match the payment attempt");
   }
 }
@@ -348,7 +348,7 @@ async function startPayment(req: Request) {
     return json({ error: "This subscription plan is not yet available for payment. Contact Laverdure support." }, 409);
   }
 
-  const reference = crypto.randomUUID();
+  const { data: openAttempt } = await admin.from("subscription_payment_attempts")\n    .select("id").eq("business_id", businessId).eq("status", "pending")\n    .gt("expires_at", new Date().toISOString()).maybeSingle();\n  if (openAttempt) return json({ error: "A subscription payment is already pending for this business." }, 409);\n\n  const reference = crypto.randomUUID();
   const { data: payment, error: insertError } = await admin
     .from("subscription_payment_attempts")
     .insert({
