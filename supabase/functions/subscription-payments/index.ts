@@ -77,7 +77,7 @@ async function initiateMtn(payment: Record<string, any>) {
       currency: "RWF",
       externalId: payment.id,
       payer: {
-        partyIdType: "MSISDN",
+        partyIdType: "msisdn",
         partyId: payment.payer_msisdn.replace(/^\+/, ""),
       },
       payerMessage: "Laverdure business subscription",
@@ -350,7 +350,7 @@ Deno.serve(async (req: Request) => {
       const body = await req.json();
       return await processVerifiedCallback(provider, body);
     }
-    if (url.pathname.endsWith("/start")) return await startPayment(req);
+    if (!provider) return await startPayment(req);
     return json({ error: "Unknown payment action" }, 404);
   } catch (error) {
     // Do not return provider credentials, bearer tokens, or raw request payloads.
