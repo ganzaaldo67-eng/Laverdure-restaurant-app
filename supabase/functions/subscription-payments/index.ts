@@ -197,6 +197,92 @@ function providerTransactionId(provider: string, data: any, fallback: string) {
   );
 }
 
+function assertVerifiedAmount(payment: Record<string, any>, provider: string, data: any) {
+  const transaction = provider === "mtn_momo"
+    ? data
+    : (data?.data?.transaction ?? data?.transaction ?? {});
+  const amount = transaction.amount;
+  const currency = transaction.currency;
+  if (amount != null && Number(amount) !== Number(payment.amount_minor)) {
+    throw new Error("Provider transaction amount does not match the payment attempt");
+  }
+  if (currency != null && String(currency).toUpperCase() !== payment.currency) {
+    throw new Error("Provider transaction currency does not match the payment attempt");
+  }
+}
+
+async function applyVerifiedStatus(provider: "mtn_momo" | "airtel_money", payment: Record<string, any>, statusData: any) {
+  const status = providerStatus(provider, statusData);
+  assertVerifiedAmount(payment, provider, statusData);
+  const ref = payment.provider_reference_id;
+  const eventId = `${ref}:${status || "unknown"}`;
+  await admin.from("billing_events").upsert({
+    provider,
+    provider_event_id: eventId,
+    event_type: "subscription_payment_status_verified",
+    business_id: payment.business_id,
+    payload: { reference_id: ref, verified_status: status },
+  }, { onConflict: "provider,provider_event_id", ignoreDuplicates: true });
+
+  if (status === "SUCCESSFUL" || status === "TS") {
+    const transactionId = providerTransactionId(provider, statusData, ref);
+    const { data: completed, error: completeError } = await admin.rpc(
+      "complete_verified_subscription_payment",
+      {
+        p_payment_id: payment.id,
+        p_provider_transaction_id: transactionId,
+        p_provider_status: status,
+      },
+    );
+    if (completeError) throw completeError;
+    await admin.from("billing_events")
+      .update({ processed_at: new Date().toISOString(), processing_error: null })
+      .eq("provider", provider).eq("provider_event_id", eventId);
+    return completed ? "paid" : "not_eligible";
+  }
+
+  if (status === "FAILED" || status === "TF") {
+    await admin.from("subscription_payment_attempts")
+      .update({ status: "failed", provider_status: status, updated_at: new Date().toISOString() })
+      .eq("id", payment.id).eq("status", "pending");
+  }
+  await admin.from("billing_events")
+    .update({ processed_at: new Date().toISOString() })
+    .eq("provider", provider).eq("provider_event_id", eventId);
+  return status || "pending";
+}
+
+async function reconcilePendingPayments() {
+  const cutoff = new Date(Date.now() - 30_000).toISOString();
+  const now = new Date().toISOString();
+  await admin.from("subscription_payment_attempts")
+    .update({ status: "expired", updated_at: now })
+    .eq("status", "pending").lt("expires_at", now);
+
+  const { data: pending, error } = await admin.from("subscription_payment_attempts")
+    .select("*").eq("status", "pending").lt("created_at", cutoff)
+    .gt("expires_at", now).order("created_at", { ascending: true }).limit(50);
+  if (error) throw error;
+
+  let checked = 0;
+  let paid = 0;
+  let failed = 0;
+  for (const payment of pending || []) {
+    try {
+      const statusData = payment.provider === "mtn_momo"
+        ? await getMtnStatus(payment.provider_reference_id)
+        : await getAirtelStatus(payment.provider_reference_id);
+      const result = await applyVerifiedStatus(payment.provider, payment, statusData);
+      checked++;
+      if (result === "paid") paid++;
+      if (result === "FAILED" || result === "TF") failed++;
+    } catch {
+      // Keep the attempt pending for the next reconciliation pass; never infer success.
+    }
+  }
+  return json({ checked, paid, failed });
+}
+
 async function processVerifiedCallback(provider: "mtn_momo" | "airtel_money", body: any) {
   const ref = provider === "mtn_momo"
     ? String(body.referenceId ?? body.externalId ?? "")
@@ -214,44 +300,8 @@ async function processVerifiedCallback(provider: "mtn_momo" | "airtel_money", bo
   const statusData = provider === "mtn_momo"
     ? await getMtnStatus(payment.provider_reference_id)
     : await getAirtelStatus(payment.provider_reference_id);
-  const status = providerStatus(provider, statusData);
-  const eventId = `${ref}:${status || "unknown"}`;
-  await admin.from("billing_events").upsert({
-    provider,
-    provider_event_id: eventId,
-    event_type: "subscription_payment_callback",
-    business_id: payment.business_id,
-    payload: { reference_id: ref, verified_status: status },
-  }, { onConflict: "provider,provider_event_id", ignoreDuplicates: true });
-
-  if (status === "SUCCESSFUL" || status === "TS") {
-    const transactionId = providerTransactionId(provider, statusData, ref);
-    const { data: completed, error: completeError } = await admin.rpc(
-      "complete_verified_subscription_payment",
-      {
-        p_payment_id: payment.id,
-        p_provider_transaction_id: transactionId,
-        p_provider_status: status,
-      },
-    );
-    // The function is private and callable only by service_role; invoke through an exposed wrapper below.
-    if (completeError) throw completeError;
-    if (!completed) return json({ received: true, verified: true, status: "not_eligible" }, 409);
-    await admin.from("billing_events")
-      .update({ processed_at: new Date().toISOString(), processing_error: null })
-      .eq("provider", provider).eq("provider_event_id", eventId);
-    return json({ received: true, verified: true, status: "paid" });
-  }
-
-  if (status === "FAILED" || status === "TF") {
-    await admin.from("subscription_payment_attempts")
-      .update({ status: "failed", provider_status: status, updated_at: new Date().toISOString() })
-      .eq("id", payment.id).eq("status", "pending");
-  }
-  await admin.from("billing_events")
-    .update({ processed_at: new Date().toISOString() })
-    .eq("provider", provider).eq("provider_event_id", eventId);
-  return json({ received: true, verified: true, status: status || "pending" });
+  const result = await applyVerifiedStatus(provider, payment, statusData);
+  return json({ received: true, verified: true, status: result }, result === "not_eligible" ? 409 : 200);
 }
 
 async function startPayment(req: Request) {
@@ -342,7 +392,7 @@ Deno.serve(async (req: Request) => {
   try {
     const url = new URL(req.url);
     const provider = url.searchParams.get("provider");
-    if (provider === "mtn_momo" || provider === "airtel_money") {
+    if (url.searchParams.get("action") === "reconcile") {\n      const expected = env("BILLING_RECONCILE_TOKEN");\n      const supplied = (req.headers.get("Authorization") ?? "").replace(/^Bearer\\s+/i, "");\n      if (!equalSecret(supplied, expected)) return json({ error: "Unauthorized" }, 401);\n      return await reconcilePendingPayments();\n    }\n    if (provider === "mtn_momo" || provider === "airtel_money") {
       const supplied = url.searchParams.get("callback_token") ?? "";
       const expected = provider === "mtn_momo"
         ? env("MTN_CALLBACK_TOKEN")
