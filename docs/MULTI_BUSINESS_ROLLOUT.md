@@ -24,7 +24,8 @@
 - Seeded one synthetic auth user and one synthetic record in each operational table in the isolated project; ran the backfill.
 - Verified one La Verdure tenant, one active owner membership, and business_id populated on all five fixture tables.
 - Verified order-item and stock-to-menu tenant references had zero mismatches.
-- The test validates migration execution and representative backfill behavior, not full application isolation or every production policy/function.
+- Tested the new businesses/memberships SELECT policies with simulated authenticated JWT subjects: the active owner saw one business and one membership; an unassigned user saw zero of either.
+- The isolation test covers only the new business identity tables. It does not establish isolation for operational tables or the frontend.
 - Production project was not migrated or modified.
 
 ## Safety gates
