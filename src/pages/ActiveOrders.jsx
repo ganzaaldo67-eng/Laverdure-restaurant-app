@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
+import { restoreStockFromOrderItems } from '../lib/stock'
 
 const FOOD_FLOW = ['pending', 'cooking', 'ready', 'served']
 const DRINKS_FLOW = ['pending', 'ready', 'served']
@@ -99,7 +100,6 @@ export default function ActiveOrders() {
         .from('orders')
         .select(`*, order_items (*)`)
         .neq('status', 'paid')
-        .neq('status', 'cancelled')
         .order('created_at', { ascending: false })
 
       if (error) throw error
@@ -153,22 +153,28 @@ export default function ActiveOrders() {
   }
 
   async function cancelOrder(orderId) {
-    if (!confirm('Cancel this order? Tracked stock will be restored once.')) return
+    if (!confirm('Cancel this order? Stock for tracked drinks will be put back.')) return
 
-    const { data, error } = await supabase.rpc('cancel_order_transaction', {
-      p_order_id: orderId,
-    })
-    if (error) {
-      alert('Could not cancel order: ' + error.message)
+    const order = orders.find((o) => o.id === orderId)
+    const items = order?.order_items || []
+
+    const result = await restoreStockFromOrderItems(items, orderId)
+    if (!result?.ok) {
+      alert('Could not restore stock: ' + (result?.message || 'Unknown error'))
       return
     }
 
-    alert(
-      data?.duplicate
-        ? 'This order was already cancelled.'
-        : `Order cancelled. Stock restored for ${data?.restored_items || 0} tracked item(s).`
-    )
-    await loadOrders()
+    const { error } = await supabase.from('orders').delete().eq('id', orderId)
+    if (error) {
+      alert(error.message)
+      return
+    }
+
+    if ((result.restored || 0) > 0) {
+      alert(`Order cancelled. Restored stock for ${result.restored} item(s).`)
+    } else {
+      alert('Order cancelled. No tracked stock items were found to restore.')
+    }
   }
 
   const pill = {
