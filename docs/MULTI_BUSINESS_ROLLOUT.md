@@ -17,6 +17,16 @@
 7. Add trusted owner onboarding, platform administration and subscription billing.
 8. Only then make business_id NOT NULL and onboard another live business.
 
+## Test evidence — 22 December 2026
+- Created an isolated Supabase project, `laverdure-multibusiness-test`, in EU Central. No production rows or credentials were copied.
+- Applied the multi-business foundation migration successfully to a disposable fixture schema.
+- Compared the five target production table schemas and confirmed the migration's referenced columns and relationships exist in production: profiles.id, profiles.role/status, menu_items.id, orders.id, order_items.order_id, stock_movements.menu_item_id/order_id.
+- Seeded one synthetic auth user and one synthetic record in each operational table in the isolated project; ran the backfill.
+- Verified one La Verdure tenant, one active owner membership, and business_id populated on all five fixture tables.
+- Verified order-item and stock-to-menu tenant references had zero mismatches.
+- The test validates migration execution and representative backfill behavior, not full application isolation or every production policy/function.
+- Production project was not migrated or modified.
+
 ## Safety gates
 - The migration in supabase/migrations is additive and is not applied to production by this branch.
 - Do not onboard another business until every operational table, storage object path, RPC, report and realtime subscription is tenant-scoped.
@@ -29,4 +39,5 @@
 - Existing frontend pages still assume one restaurant and do not yet select a business context.
 - Existing operational tables have nullable business_id during the transition. This is intentional for compatibility, not the final security posture.
 - Existing RLS policies on operational tables must be reviewed and replaced before second-tenant production use.
-- Supabase database branching is unavailable on the current plan; test this migration in a separate disposable Supabase project or after plan upgrade before production application.
+- The app still needs tenant-aware auth, public ordering/business resolution, business_id on all inserts/updates, and tenant-safe stock RPCs.
+- The current test schema is a controlled fixture; perform a broader staging run against a schema-only clone before production rollout.
