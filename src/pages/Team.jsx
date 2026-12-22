@@ -28,14 +28,22 @@ export default function Team() {
   const [inviteBusy, setInviteBusy] = useState(false)
 
   useEffect(() => {
+    setInviteUrl('')
+    if (!businessId) {
+      setStaff([])
+      setLoading(false)
+      return
+    }
     load()
-  }, [])
+  }, [businessId])
 
   async function load() {
+    if (!businessId) return
     setLoading(true)
     const { data, error } = await supabase
       .from('profiles')
       .select('*')
+      .eq('business_id', businessId)
       .order('created_at', { ascending: false })
 
     if (error) alert(error.message)
@@ -53,7 +61,7 @@ export default function Team() {
   }
 
   async function updateStaff(id, patch) {
-    const { error } = await supabase.from('profiles').update(patch).eq('id', id)
+    const { error } = await supabase.from('profiles').update(patch).eq('id', id).eq('business_id', businessId)
     if (error) alert(error.message)
     else load()
   }
