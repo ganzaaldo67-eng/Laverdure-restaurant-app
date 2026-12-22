@@ -1,14 +1,14 @@
 {
   "id": "/",
-  "name": "Laverdure Restaurant",
-  "short_name": "Laverdure",
-  "description": "Laverdure Restaurant ordering and operations app.",
+  "name": "La Verdure Vacation Resort",
+  "short_name": "La Verdure",
+  "description": "La Verdure Vacation Resort app.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#ffffff",
-  "theme_color": "#173d2b",
+  "theme_color": "#20b98a",
   "icons": [
     {
       "src": "/icons/laverdure-192.svg",
