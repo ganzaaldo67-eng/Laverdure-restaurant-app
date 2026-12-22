@@ -27,7 +27,6 @@ function ProtectedRoute({ children, roles, allowNoBusiness = false }) {
   if (loading || loadingBusinesses) return <div className="min-h-screen flex items-center justify-center"><div className="text-zinc-500">Loading...</div></div>
   if (!user) return <Navigate to="/login" replace />
   if (!profile) return <Navigate to="/login" replace />
-  if (profile.status !== 'active' || !profile.role || profile.role === 'pending') return <Navigate to="/login" replace />
   if (!currentBusiness && !allowNoBusiness) return <Navigate to="/business-setup" replace />
   if (roles && !roles.includes(currentBusiness?.membershipRole)) return <Navigate to="/staff" replace />
   return children
