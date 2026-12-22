@@ -55,14 +55,11 @@ export function BusinessProvider({ children }) {
   useEffect(() => { refreshBusinesses() }, [refreshBusinesses])
 
   const switchBusiness = useCallback(async (businessId) => {
-    if (!businesses.some((business) => business.id === businessId)) {
-      throw new Error('You do not have access to that business.')
-    }
     const { error } = await supabase.rpc('switch_active_business', { p_business_id: businessId })
     if (error) throw error
     setActiveBusinessId(businessId)
     window.localStorage.setItem(STORAGE_KEY, businessId)
-  }, [businesses])
+  }, [])
 
   const currentBusiness = useMemo(
     () => businesses.find((business) => business.id === activeBusinessId) || null,
