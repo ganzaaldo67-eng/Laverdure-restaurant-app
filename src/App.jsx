@@ -55,12 +55,12 @@ export default function App() {
         <Route index element={<Dashboard />} />
         <Route path="profile" element={<Profile />} />
         <Route path="business" element={<BusinessSettings />} />
-        <Route path="branches" element={<ProtectedRoute roles={["admin","manager","owner"]}><BusinessBranches /></ProtectedRoute>} />
+        <Route path="branches" element={<ProtectedRoute roles={["manager","owner"]}><BusinessBranches /></ProtectedRoute>} />
         <Route path="billing" element={<ProtectedRoute roles={["manager","owner"]}><SubscriptionBilling /></ProtectedRoute>} />
-        <Route path="menu" element={<ProtectedRoute roles={['admin','manager','owner']}><MenuManagement /></ProtectedRoute>} />
+        <Route path="menu" element={<ProtectedRoute roles={['manager','owner']}><MenuManagement /></ProtectedRoute>} />
         <Route path="stock" element={<ProtectedRoute roles={['admin','manager','owner']}><Stock /></ProtectedRoute>} />
         <Route path="team" element={<ProtectedRoute roles={['admin','manager','owner']}><Team /></ProtectedRoute>} />
-        <Route path="accounts" element={<ProtectedRoute roles={['admin','manager','accountant','operations_manager','owner']}><Accounts /></ProtectedRoute>} />
+        <Route path="accounts" element={<ProtectedRoute roles={['manager','owner']}><Accounts /></ProtectedRoute>} />
         <Route path="receipt/:id" element={<Receipt />} />
         <Route path="take-order" element={<TakeOrder />} />
         <Route path="active" element={<ActiveOrders />} />
