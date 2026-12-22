@@ -24,8 +24,13 @@ const C = {
 
 export default function CustomerOrder() {
   const { table } = useParams()
-  const businessSlug = new URLSearchParams(window.location.search).get('business') || 'la-verdure'
+  const requestedSlug = new URLSearchParams(window.location.search).get('business')
+  const businessSlug = requestedSlug || 'la-verdure'
+  const hostname = window.location.hostname.toLowerCase()
+  const isPlatformHost = hostname === 'localhost' || hostname.endsWith('.vercel.app') || hostname.endsWith('.netlify.app')
+  const customDomainHost = !requestedSlug && !isPlatformHost ? hostname : ''
   const [business, setBusiness] = useState(null)
+  const [resolvedBusinessSlug, setResolvedBusinessSlug] = useState(businessSlug)
   const [menu, setMenu] = useState([])
   const [cart, setCart] = useState([])
   const [tableNumber, setTableNumber] = useState(table || '')
@@ -48,12 +53,14 @@ export default function CustomerOrder() {
   async function loadMenu() {
     setLoading(true)
     try {
-      const { data: businessData, error: businessError } = await supabase
-        .rpc('get_public_business', { p_slug: businessSlug })
-        .single()
+      const lookup = customDomainHost
+        ? supabase.rpc('get_public_business_by_domain', { p_hostname: customDomainHost })
+        : supabase.rpc('get_public_business', { p_slug: businessSlug })
+      const { data: businessData, error: businessError } = await lookup.single()
       if (businessError) throw businessError
       if (!businessData) throw new Error('This restaurant is unavailable.')
       setBusiness(businessData)
+      setResolvedBusinessSlug(businessData.slug || businessSlug)
 
       const { data, error } = await supabase
         .from('menu_items')
@@ -168,7 +175,7 @@ export default function CustomerOrder() {
       // The database validates tenant ownership, availability, stock and prices
       // and creates the order, order lines and stock ledger in one transaction.
       const { data, error } = await supabase.rpc('place_customer_order', {
-        p_business_slug: businessSlug,
+        p_business_slug: resolvedBusinessSlug,
         p_table_number: table,
         p_customer_name: customerName,
         p_notes: notes,
