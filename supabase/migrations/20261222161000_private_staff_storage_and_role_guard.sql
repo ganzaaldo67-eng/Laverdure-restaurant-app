@@ -92,6 +92,58 @@ create policy "Active staff read stock movements"
 on public.stock_movements for select to authenticated
 using ((select private.is_active_staff()));
 
+-- Atomic manager-only manual stock adjustment and ledger entry.
+create or replace function public.adjust_stock(
+  p_menu_item_id uuid,
+  p_new_quantity integer,
+  p_note text default null
+)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_item public.menu_items%rowtype;
+  v_change integer;
+begin
+  if (select auth.uid()) is null
+     or not (select private.is_admin_or_manager()) then
+    raise exception 'Only an active administrator or manager may adjust stock';
+  end if;
+  if p_new_quantity is null or p_new_quantity < 0 then
+    raise exception 'Stock quantity must be zero or greater';
+  end if;
+
+  select * into v_item
+  from public.menu_items
+  where id = p_menu_item_id
+  for update;
+
+  if not found then
+    raise exception 'Menu item not found';
+  end if;
+
+  v_change := p_new_quantity - coalesce(v_item.stock_qty, 0);
+
+  update public.menu_items
+  set stock_qty = p_new_quantity, updated_at = now()
+  where id = p_menu_item_id;
+
+  if v_change <> 0 then
+    insert into public.stock_movements
+      (menu_item_id, item_name, change_qty, reason, order_id, created_by, note)
+    values
+      (p_menu_item_id, v_item.name, v_change, 'manual', null,
+       (select auth.uid()), nullif(pg_catalog.btrim(p_note), ''));
+  end if;
+
+  return v_change;
+end;
+$;
+revoke all on function public.adjust_stock(uuid, integer, text) from public, anon;
+grant execute on function public.adjust_stock(uuid, integer, text) to authenticated;
+
 
 -- Remove every existing policy that mentions either private identity bucket.
 do $$
