@@ -36,54 +36,45 @@ export default function Stock() {
     setLoading(false)
   }
 
-  async function logManualChange(item, oldQty, newQty) {
-    const diff = newQty - oldQty
-    if (diff === 0) return
-
-    try {
-      const { data: userData } = await supabase.auth.getUser()
-      await supabase.from('stock_movements').insert({
-        menu_item_id: item.id,
-        item_name: item.name,
-        change_qty: diff,
-        reason: 'manual',
-        created_by: userData?.user?.id || null,
-        note: `Manual adjust ${oldQty} → ${newQty}`,
-      })
-    } catch (e) {
-      console.error('manual log error', e)
-    }
-  }
 
   async function updateItem(id, patch, itemForLog = null, oldQty = null) {
     setSavingId(id)
-    const { error } = await supabase.from('menu_items').update(patch).eq('id', id)
-    if (error) {
-      alert(error.message)
+    try {
+      if (patch.stock_qty !== undefined) {
+        const { error: stockError } = await supabase.rpc('adjust_stock', {
+          p_menu_item_id: id,
+          p_new_quantity: Number(patch.stock_qty),
+          p_note: 'Manual stock adjustment from inventory screen',
+        })
+        if (stockError) throw stockError
+      }
+
+      const otherPatch = { ...patch }
+      delete otherPatch.stock_qty
+      if (Object.keys(otherPatch).length > 0) {
+        const { error } = await supabase.from('menu_items').update(otherPatch).eq('id', id)
+        if (error) throw error
+      }
+
+      setItems((prev) => prev.map((item) => (
+        item.id === id ? { ...item, ...patch } : item
+      )))
+
+      if (patch.stock_qty !== undefined) {
+        const { data: moves, error: movesError } = await supabase
+          .from('stock_movements')
+          .select('*, profiles:created_by (full_name, email)')
+          .order('created_at', { ascending: false })
+          .limit(50)
+        if (movesError) throw movesError
+        setMovements(moves || [])
+      }
+    } catch (error) {
+      alert(error.message || 'Could not update inventory')
+      await load()
+    } finally {
       setSavingId(null)
-      return
     }
-
-    setItems((prev) => prev.map((i) => (i.id === id ? { ...i, ...patch } : i)))
-
-    // log manual stock qty change
-    if (
-      itemForLog &&
-      patch.stock_qty !== undefined &&
-      oldQty !== null &&
-      Number(patch.stock_qty) !== Number(oldQty)
-    ) {
-      await logManualChange(itemForLog, Number(oldQty), Number(patch.stock_qty))
-      // refresh movements
-      const { data: moves } = await supabase
-        .from('stock_movements')
-        .select('*, profiles:created_by (full_name, email)')
-        .order('created_at', { ascending: false })
-        .limit(50)
-      setMovements(moves || [])
-    }
-
-    setSavingId(null)
   }
 
   const filtered = items.filter((i) => {
@@ -204,7 +195,7 @@ export default function Stock() {
                       onBlur={(e) => {
                         const v = Math.max(0, parseInt(e.target.value) || 0)
                         if (v !== qty) {
-                          updateItem(item.id, { stock_qty: v }, item, qty)
+                          updateItem(item.id, { stock_qty: v })
                         }
                       }}
                       className="mt-1 block w-24 px-2 py-1.5 rounded-lg border border-zinc-700 bg-zinc-800 text-white text-sm"
