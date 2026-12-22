@@ -16,6 +16,7 @@ export default function BusinessSettings() {
   const [branding, setBranding] = useState(null)
   const [domain, setDomain] = useState('')
   const [domainToken, setDomainToken] = useState('')
+  const [domainVerified, setDomainVerified] = useState(false)
   const [saving, setSaving] = useState(false)
   const [logoUploading, setLogoUploading] = useState(false)
   const [error, setError] = useState('')
@@ -113,9 +114,26 @@ export default function BusinessSettings() {
       })
       if (rpcError) throw rpcError
       setDomainToken(data)
-      setNotice('Domain request created. The domain is not active until the platform verifies DNS ownership and configures routing.')
+      setDomainVerified(false)
+      setNotice('Add the TXT record below, then verify DNS ownership.')
     } catch (err) {
       setError(err.message || 'Could not request this domain.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function verifyDomain() {
+    setSaving(true)
+    setError('')
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke('verify-business-domain', { body: { business_id: businessId, hostname: domain } })
+      if (invokeError) throw invokeError
+      if (data?.error) throw new Error(data.error)
+      setDomainVerified(Boolean(data?.verified))
+      setNotice(data?.hostingConfigured ? 'Domain verified and attached to the hosting project.' : 'DNS verified. Add this domain to the Vercel project before it can serve traffic.')
+    } catch (err) {
+      setError(err.message || 'Domain verification failed.')
     } finally {
       setSaving(false)
     }
@@ -182,7 +200,7 @@ export default function BusinessSettings() {
                 <p className="text-xs text-zinc-400">Request a domain such as order.example.com. It will not route traffic until DNS ownership is independently verified and the domain is configured on the hosting platform.</p>
                 <input className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="orders.example.com" required />
                 <button disabled={saving} className="rounded-lg border border-zinc-600 px-4 py-2 text-sm disabled:opacity-50">{saving ? 'Submitting…' : 'Request domain'}</button>
-                {domainToken && <div className="rounded-lg bg-zinc-800 p-3 text-xs break-all"><div className="font-semibold mb-1">DNS verification token (TXT record value)</div>{domainToken}</div>}
+                {domainToken && <div className="rounded-lg bg-zinc-800 p-3 text-xs break-all space-y-2"><div><div className="font-semibold mb-1">DNS TXT record name</div>_laverdure-verification.{domain}</div><div><div className="font-semibold mb-1">TXT record value</div>{domainToken}</div><button type="button" disabled={saving || domainVerified} onClick={verifyDomain} className="rounded-lg bg-emerald-700 px-3 py-2 text-white disabled:opacity-50">{domainVerified ? 'Domain verified' : saving ? 'Verifying…' : 'Verify DNS ownership'}</button></div>}
               </form>
             </>
           )}
