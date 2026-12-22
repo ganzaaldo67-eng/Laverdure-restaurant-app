@@ -17,6 +17,7 @@ import Accounts from './pages/Accounts'
 import Receipt from './pages/Receipt'
 import BusinessSettings from './pages/BusinessSettings'
 import PlatformAdmin from './pages/PlatformAdmin'
+import JoinBusiness from './pages/JoinBusiness'
 
 function ProtectedRoute({ children, roles, allowNoBusiness = false }) {
   const { user, profile, loading } = useAuth()
@@ -45,6 +46,7 @@ export default function App() {
       <Route path="/order/:table" element={<CustomerOrder />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/join" element={<JoinBusiness />} />
       <Route path="/business-setup" element={<ProtectedRoute allowNoBusiness><BusinessSettings /></ProtectedRoute>} />
       <Route path="/platform" element={<PlatformRoute><PlatformAdmin /></PlatformRoute>} />
       <Route path="/staff" element={<ProtectedRoute><StaffLayout /></ProtectedRoute>}>
