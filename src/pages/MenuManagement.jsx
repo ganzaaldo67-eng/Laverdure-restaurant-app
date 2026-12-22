@@ -65,7 +65,7 @@ export default function MenuManagement() {
     setUploading(true)
     try {
       const ext = file.name.split('.').pop()
-      const fileName = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`
+      const fileName = `${businessId}/${Date.now()}-${crypto.randomUUID()}.${ext}`
 
       const { error: uploadError } = await supabase.storage
         .from('menu-images')
