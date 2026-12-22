@@ -1,22 +1,26 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { useBusiness } from '../context/BusinessContext'
 
 export default function Accounts() {
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('unpaid') // unpaid | all_open | paid_today
   const [tipDraft, setTipDraft] = useState({})
+  const { businessId } = useBusiness()
 
   useEffect(() => {
     load()
-  }, [filter])
+  }, [filter, businessId])
 
   async function load() {
+    if (!businessId) { setOrders([]); setLoading(false); return }
     setLoading(true)
     let q = supabase
       .from('orders')
       .select('*, order_items(name, quantity, price)')
+      .eq('business_id', businessId)
       .order('created_at', { ascending: false })
 
     if (filter === 'unpaid' || filter === 'all_open') {
@@ -46,6 +50,7 @@ export default function Accounts() {
         updated_at: new Date().toISOString(),
       })
       .eq('id', order.id)
+      .eq('business_id', businessId)
 
     if (error) alert(error.message)
     else load()
