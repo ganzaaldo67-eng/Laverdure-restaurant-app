@@ -43,7 +43,7 @@ as $$
         'gatekeeper','cleaner'
       )
   );
-$;
+$$;
 revoke all on function private.is_active_staff() from public, anon;
 grant execute on function private.is_active_staff() to authenticated;
 
@@ -92,6 +92,10 @@ create policy "Active staff read stock movements"
 on public.stock_movements for select to authenticated
 using ((select private.is_active_staff()));
 
+create policy "Managers insert stock movements"
+on public.stock_movements for insert to authenticated
+with check ((select private.is_admin_or_manager()));
+
 -- Atomic manager-only manual stock adjustment and ledger entry.
 create or replace function public.adjust_stock(
   p_menu_item_id uuid,
@@ -100,7 +104,7 @@ create or replace function public.adjust_stock(
 )
 returns integer
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 declare
@@ -140,7 +144,7 @@ begin
 
   return v_change;
 end;
-$;
+$$;
 revoke all on function public.adjust_stock(uuid, integer, text) from public, anon;
 grant execute on function public.adjust_stock(uuid, integer, text) to authenticated;
 
