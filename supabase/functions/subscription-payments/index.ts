@@ -392,7 +392,13 @@ Deno.serve(async (req: Request) => {
   try {
     const url = new URL(req.url);
     const provider = url.searchParams.get("provider");
-    if (url.searchParams.get("action") === "reconcile") {\n      const expected = env("BILLING_RECONCILE_TOKEN");\n      const supplied = (req.headers.get("Authorization") ?? "").replace(/^Bearer\\s+/i, "");\n      if (!equalSecret(supplied, expected)) return json({ error: "Unauthorized" }, 401);\n      return await reconcilePendingPayments();\n    }\n    if (provider === "mtn_momo" || provider === "airtel_money") {
+    if (url.searchParams.get("action") === "reconcile") {
+      const expected = env("BILLING_RECONCILE_TOKEN");
+      const supplied = (req.headers.get("Authorization") ?? "").replace(/^Bearer\\s+/i, "");
+      if (!equalSecret(supplied, expected)) return json({ error: "Unauthorized" }, 401);
+      return await reconcilePendingPayments();
+    }
+    if (provider === "mtn_momo" || provider === "airtel_money") {
       const supplied = url.searchParams.get("callback_token") ?? "";
       const expected = provider === "mtn_momo"
         ? env("MTN_CALLBACK_TOKEN")
