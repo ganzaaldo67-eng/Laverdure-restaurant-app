@@ -401,7 +401,7 @@ Deno.serve(async (req: Request) => {
     const provider = url.searchParams.get("provider");
     if (url.searchParams.get("action") === "reconcile") {
       const expected = env("BILLING_RECONCILE_TOKEN");
-      const supplied = (req.headers.get("Authorization") ?? "").replace(/^Bearer\\s+/i, "");
+      const supplied = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
       if (!equalSecret(supplied, expected)) return json({ error: "Unauthorized" }, 401);
       return await reconcilePendingPayments();
     }
