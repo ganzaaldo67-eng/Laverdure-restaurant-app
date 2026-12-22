@@ -27,7 +27,7 @@ self.addEventListener('fetch', (event) => {
   // Never cache authenticated, customer, order, payment, storage, or Supabase data.
   if (
     request.headers.has('authorization') ||
-    /(^|\/)((auth|rest|storage|functions|realtime)\/v1)(\/|$)/i.test(url.pathname) ||
+    /(^|\\/)((auth|rest|storage|functions|realtime)\\/v1)(\\/|$)/i.test(url.pathname) ||
     /supabase/i.test(url.hostname)
   ) return
 
@@ -46,19 +46,18 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // Cache only same-origin static assets; use network-first for everything else.
-  if (/\.(?:js|css|svg|png|jpg|jpeg|webp|woff2?)$/i.test(url.pathname)) {
+  // Network-first keeps app code current; cached static files are an offline fallback.
+  if (/\\.(?:js|css|svg|png|jpg|jpeg|webp|woff2?)$/i.test(url.pathname)) {
     event.respondWith(
-      caches.match(request).then(async (cached) => {
-        const network = fetch(request).then((response) => {
+      fetch(request)
+        .then((response) => {
           if (response.ok) {
             const copy = response.clone()
             caches.open(CACHE_NAME).then((cache) => cache.put(request, copy))
           }
           return response
         })
-        return cached || network
-      })
+        .catch(async () => (await caches.match(request)) || Response.error())
     )
   }
 })
