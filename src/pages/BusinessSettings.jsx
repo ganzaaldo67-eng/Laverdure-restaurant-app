@@ -17,6 +17,7 @@ export default function BusinessSettings() {
   const [domain, setDomain] = useState('')
   const [domainToken, setDomainToken] = useState('')
   const [saving, setSaving] = useState(false)
+  const [logoUploading, setLogoUploading] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
@@ -42,6 +43,35 @@ export default function BusinessSettings() {
       setError(err.message || 'Could not create business.')
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function uploadLogo(event) {
+    const file = event.target.files?.[0]
+    if (!file || !businessId) return
+    if (!['image/png','image/jpeg','image/webp','image/svg+xml'].includes(file.type)) {
+      setError('Use a PNG, JPEG, WebP or SVG logo.')
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Logo must be smaller than 5MB.')
+      return
+    }
+    setLogoUploading(true)
+    setError('')
+    try {
+      const extension = file.name.split('.').pop()?.toLowerCase() || 'png'
+      const path = `${businessId}/logo-${crypto.randomUUID()}.${extension}`
+      const { error: uploadError } = await supabase.storage.from('business-assets').upload(path, file, { upsert: false, contentType: file.type, cacheControl: '3600' })
+      if (uploadError) throw uploadError
+      const { data } = supabase.storage.from('business-assets').getPublicUrl(path)
+      setBranding((value) => ({ ...value, logo_url: data.publicUrl }))
+      setNotice('Logo uploaded. Save branding to publish it.')
+    } catch (err) {
+      setError(err.message || 'Could not upload logo.')
+    } finally {
+      setLogoUploading(false)
+      event.target.value = ''
     }
   }
 
@@ -128,7 +158,12 @@ export default function BusinessSettings() {
                 <label className="block text-sm">Business name
                   <input className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2" value={branding?.name ?? currentBusiness.name} onChange={(e) => setBranding((v) => ({ ...v, name: e.target.value }))} required minLength={2} maxLength={100} />
                 </label>
-                <label className="block text-sm">Logo URL
+                <label className="block text-sm">Upload business logo
+                  <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="mt-1 w-full text-sm" onChange={uploadLogo} disabled={logoUploading} />
+                  {logoUploading && <span className="text-xs text-blue-300">Uploading logo…</span>}
+                  {(branding?.logo_url ?? currentBusiness.logo_url) && <img src={branding?.logo_url ?? currentBusiness.logo_url} alt="Business logo preview" className="mt-2 h-16 w-16 rounded-lg border border-zinc-700 bg-zinc-800 object-contain p-1" />}
+                </label>
+                <label className="block text-sm">Or use an existing logo URL
                   <input type="url" className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2" value={branding?.logo_url ?? currentBusiness.logo_url ?? ''} onChange={(e) => setBranding((v) => ({ ...v, logo_url: e.target.value }))} placeholder="https://..." />
                 </label>
                 <div className="grid grid-cols-2 gap-3">
