@@ -29,6 +29,11 @@
 - The isolation test covers only the new business identity tables. It does not establish isolation for operational tables or the frontend.
 - Production project was not migrated or modified.
 
+## Production RLS audit — read-only finding
+- The existing production policies are not tenant-scoped. In particular, orders and order_items currently have permissive public SELECT/INSERT/UPDATE/DELETE policies with unconditional predicates; menu_items has public read and anonymous stock-update policies; stock_movements policies allow authenticated reads/inserts without a business membership predicate.
+- Existing profile authorization policies rely on role helper functions that inspect profiles rather than tenant memberships. The production helper functions get_user_role() and is_admin_or_manager() are SECURITY DEFINER; their execute grants and search_path behavior must be reviewed and restricted as part of the security migration.
+- These policies predate this multi-business branch. They are documented as a blocker, not modified here. Replacing them safely requires a tested public-ordering design (customers must not be able to read or change other customers' orders) and tenant-aware stock RPCs.
+
 ## Safety gates
 - The migration in supabase/migrations is additive and is not applied to production by this branch.
 - Do not onboard another business until every operational table, storage object path, RPC, report and realtime subscription is tenant-scoped.
