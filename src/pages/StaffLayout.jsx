@@ -6,10 +6,10 @@ import { useBusiness } from '../context/BusinessContext'
 const navItems = [
   { to: '/staff', label: 'Dashboard', end: true, icon: '📊' },
   { to: '/staff/profile', label: 'My Profile', icon: '👤' },
-  { to: '/staff/menu', label: 'Menu', roles: ['admin','manager','owner'], icon: '🍽️' },
+  { to: '/staff/menu', label: 'Menu', roles: ['manager','owner'], icon: '🍽️' },
   { to: '/staff/stock', label: 'Stock', roles: ['admin','manager','owner'], icon: '📦' },
   { to: '/staff/team', label: 'Team', roles: ['admin','manager','owner'], icon: '👥' },
-  { to: '/staff/accounts', label: 'Accounts', roles: ['admin','manager','accountant','operations_manager','owner'], icon: '💰' },
+  { to: '/staff/accounts', label: 'Accounts', roles: ['manager','owner'], icon: '💰' },
   { to: '/staff/business', label: 'Business settings', roles: ['admin','manager','owner'], icon: '🏢' },
   { to: '/staff/branches', label: 'Branches & locations', roles: ['admin','manager','owner'], icon: '📍' },
   { to: '/staff/billing', label: 'Subscription & billing', roles: ['manager','owner'], icon: '💳' },
