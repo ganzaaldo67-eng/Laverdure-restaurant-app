@@ -19,6 +19,7 @@ import BusinessSettings from './pages/BusinessSettings'
 import PlatformAdmin from './pages/PlatformAdmin'
 import JoinBusiness from './pages/JoinBusiness'
 import BusinessBranches from './pages/BusinessBranches'
+import SubscriptionBilling from './pages/SubscriptionBilling'
 
 function ProtectedRoute({ children, roles, allowNoBusiness = false }) {
   const { user, profile, loading } = useAuth()
@@ -55,6 +56,7 @@ export default function App() {
         <Route path="profile" element={<Profile />} />
         <Route path="business" element={<BusinessSettings />} />
         <Route path="branches" element={<ProtectedRoute roles={["admin","manager","owner"]}><BusinessBranches /></ProtectedRoute>} />
+        <Route path="billing" element={<ProtectedRoute roles={["manager","owner"]}><SubscriptionBilling /></ProtectedRoute>} />
         <Route path="menu" element={<ProtectedRoute roles={['admin','manager','owner']}><MenuManagement /></ProtectedRoute>} />
         <Route path="stock" element={<ProtectedRoute roles={['admin','manager','owner']}><Stock /></ProtectedRoute>} />
         <Route path="team" element={<ProtectedRoute roles={['admin','manager','owner']}><Team /></ProtectedRoute>} />
